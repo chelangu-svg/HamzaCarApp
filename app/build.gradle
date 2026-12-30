@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' }
+
+// 正式签名放在仓库之外：keystore.properties 和 carjump.jks 都不提交。
+def keyFile = rootProject.file('keystore.properties')
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+android {
+    namespace 'com.carjump'
+    compileSdk 36
+
+    defaultConfig {
+        // 伪装成 CarWith 白名单里的“宝宝巴士故事”。改了包名就不会出现在车机上。
+        applicationId 'com.sinyee.babybus.story'
+        minSdk 29
+        targetSdk 34
+        // CarWith 会校验最低版本号，这里取一个足够大的值。
+        versionCode 100000000
+        versionName '1.1'
+        buildConfigField 'String', 'REPO', '"chelangu-svg/HamzaCarApp"'
+    }
+
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(key.storeFile)
+            storePassword key.storePassword
+            keyAlias key.keyAlias
+            keyPassword key.keyPassword
+        }
+    }
+    buildTypes {
+        release { signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug }
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions { unitTests { includeAndroidResources = true; all { systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'; systemProperty 'robolectric.dependency.repo.id', 'gcs'; maxHeapSize = '3g' } } }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

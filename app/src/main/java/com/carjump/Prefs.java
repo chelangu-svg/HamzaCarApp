@@ -1,0 +1,30 @@
+package com.carjump;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+final class Prefs {
+    private final SharedPreferences sp;
+
+    Prefs(Context c) { sp = c.getSharedPreferences("carjump", Context.MODE_PRIVATE); }
+
+    /** 默认跳转的应用包名，没设时为 null。 */
+    String defaultPkg() { return sp.getString("default", null); }
+
+    void setDefaultPkg(String pkg) { sp.edit().putString("default", pkg).apply(); }
+
+    /** 车机上点开后直接跳转，默认开。关掉则先显示应用列表。 */
+    boolean autoJump() { return sp.getBoolean("auto", true); }
+
+    void setAutoJump(boolean on) { sp.edit().putBoolean("auto", on).apply(); }
+
+    Launcher.Mode mode(String pkg) {
+        try {
+            return Launcher.Mode.valueOf(sp.getString("mode:" + pkg, Launcher.Mode.AUTO.name()));
+        } catch (IllegalArgumentException e) {
+            return Launcher.Mode.AUTO;
+        }
+    }
+
+    void setMode(String pkg, Launcher.Mode m) { sp.edit().putString("mode:" + pkg, m.name()).apply(); }
+}

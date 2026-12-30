@@ -1,0 +1,6 @@
+<!-- 字母 H：两根立柱是手机和车机，中间的箭头是跳转。和 HamzaLink、HamzaCarLink 同一套造型。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M38,54 H58 M51.5,47 L58.5,54 L51.5,61" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M38,36 V72 M70,36 V72" android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round"/>
+</vector>
