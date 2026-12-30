@@ -329,6 +329,84 @@ public class JumpTest {
     @Config(sdk = 36, qualifiers = "w400dp-h860dp-port-night-xhdpi")
     public void screenshotPhoneDark() throws Exception { shootPhone("-dark"); }
 
+    static Pager pager(Activity a) {
+        return (Pager) ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
+    }
+
+    /** 从 x1 滑到 x2；{@code up} 为 false 时手指停在原处不松开。 */
+    static void swipe(Activity a, float x1, float x2, float dy, int ms, boolean up) {
+        View v = a.getWindow().getDecorView();
+        long t = android.os.SystemClock.uptimeMillis();
+        float y = v.getHeight() * 0.9f - 200;
+        for (int i = 0; i <= 10; i++) {
+            MotionEvent e = MotionEvent.obtain(t, t + ms * i / 10, i == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_MOVE,
+                    x1 + (x2 - x1) * i / 10, y + dy * i / 10, 0);
+            v.dispatchTouchEvent(e);
+        }
+        if (up) v.dispatchTouchEvent(MotionEvent.obtain(t, t + ms, MotionEvent.ACTION_UP, x2, y + dy, 0));
+    }
+
+    @Test
+    public void tabsSlideSmoothly() {
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        idle(50);
+        Pager p = pager(a);
+        float w = p.getWidth();
+        assertTrue(w > 0);
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        a.phone.open(1);
+        float last = w;
+        int between = 0;
+        for (int i = 0; i < 40; i++) {
+            idle(16);
+            float x = p.getChildAt(1).getTranslationX();
+            assertTrue("只能往一个方向走", x <= last);
+            if (x > 1 && x < w - 1) between++;
+            last = x;
+        }
+        assertTrue("途中应有很多帧，实际 " + between, between > 8);
+        idle(600);
+        assertEquals(0, p.getChildAt(1).getTranslationX(), 0.5f);
+        assertEquals(View.INVISIBLE, p.getChildAt(0).getVisibility());
+    }
+
+    @Test
+    public void openingPickerMidSwipeIsSafe() {
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        idle(50);
+        swipe(a, 700, 380, 0, 600, false);
+        a.phone.pick();
+        idle(600);
+        assertNotNull("要停在选应用页", grid(a.getWindow().getDecorView()));
+        a.onBackPressed();
+        idle(600);
+        assertEquals(0, a.phone.tab);
+    }
+
+    @Test
+    public void swipingChangesPage() {
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        idle(50);
+        float w = pager(a).getWidth();
+        swipe(a, w * 0.9f, w * 0.2f, 0, 600, true);
+        idle(600);
+        assertEquals(1, a.phone.tab);
+        swipe(a, w * 0.6f, w * 0.5f, 0, 2000, true);
+        idle(600);
+        assertEquals("拖一点点要弹回来", 1, a.phone.tab);
+        assertEquals(0, pager(a).getChildAt(1).getTranslationX(), 0.5f);
+        swipe(a, w * 0.5f, w * 0.45f, -300, 300, true);
+        idle(600);
+        assertEquals("上下滚动不能翻页", 1, a.phone.tab);
+        swipe(a, w * 0.2f, w * 0.9f, 0, 600, true);
+        idle(600);
+        assertEquals(0, a.phone.tab);
+        swipe(a, w * 0.2f, w * 0.9f, 0, 600, true);
+        idle(600);
+        assertEquals("第一页再往右滑不动", 0, a.phone.tab);
+    }
+
     void shootPhone(String suffix) throws Exception {
         PackageInfo cw = new PackageInfo();
         cw.packageName = CarWith.PKG;
@@ -338,11 +416,23 @@ public class JumpTest {
         shoot(a, "phone-empty" + suffix);
         new Prefs(app).setDefaultPkg(MAPS);
         Settings.Global.putInt(app.getContentResolver(), CarWith.SWITCH_KEY, 2);
+        idle(100);
+        swipe(a, 700, 380, 0, 600, false);
+        shoot(a, "phone-sliding" + suffix);
+        a.phone.open(0);
+        a.phone.refresh();
+        idle(600);
         String[] names = {"home", "settings", "about", "picker"};
         for (int i = 0; i < 4; i++) {
             a.phone.open(i);
+            idle(600);
             if (i == 3) loaded(a);
             shoot(a, "phone-" + names[i] + suffix);
+            if (i == 2) {
+                View page = pager(a).getChildAt(2);
+                page.scrollTo(0, 150);
+                shoot(a, "phone-scrolled" + suffix);
+            }
         }
         Drawable d = app.getDrawable(R.mipmap.ic_launcher);
         Bitmap b = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
@@ -355,7 +445,10 @@ public class JumpTest {
         shadowOf(android.os.Looper.getMainLooper()).idle();
         View v = a.getWindow().getDecorView();
         Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
-        v.draw(new Canvas(b));
+        int[] done = {-1};
+        PixelCopy.request(a.getWindow(), b, r -> done[0] = r, new android.os.Handler(android.os.Looper.getMainLooper()));
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(PixelCopy.SUCCESS, done[0]);
         save(b, name);
     }
 

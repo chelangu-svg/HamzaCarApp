@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -16,14 +17,16 @@ import android.widget.TextView;
 
 import java.util.function.Consumer;
 
-/** 界面零件：卡片、设置行、大按钮。样式与 HamzaCarLink 一致。 */
+/** 界面零件：卡片、设置行、大按钮。液态玻璃样式与 HamzaLink 一致。 */
 final class Ui {
     final Activity a;
-    final int bg, surface, variant, text, muted, primary, onPrimary, soft, divider, ok, warn;
+    final boolean dark;
+    final int button, surface, variant, text, muted, primary, onPrimary, soft, divider, ok, warn;
 
     Ui(Activity a) {
         this.a = a;
-        bg = a.getColor(R.color.bg);
+        dark = !a.getResources().getBoolean(R.bool.light);
+        button = a.getColor(R.color.button);
         surface = a.getColor(R.color.surface);
         variant = a.getColor(R.color.surface_variant);
         text = a.getColor(R.color.text);
@@ -72,9 +75,13 @@ final class Ui {
         return g;
     }
 
-    Drawable ripple(int color, int radius) {
+    Glass.Pane pane(int tint, int radius) {
+        return new Glass.Pane(tint, dp(radius), a.getResources().getDisplayMetrics().density, dark);
+    }
+
+    Drawable ripple(Drawable content, int radius) {
         int press = (primary & 0xFFFFFF) | 0x22000000;
-        return new RippleDrawable(ColorStateList.valueOf(press), round(color, radius), round(Color.WHITE, radius));
+        return new RippleDrawable(ColorStateList.valueOf(press), content, round(Color.WHITE, radius));
     }
 
     LinearLayout.LayoutParams size(int w, int h, int l, int t, int r, int b) {
@@ -83,11 +90,11 @@ final class Ui {
         return p;
     }
 
-    /** 往页面加一张白色圆角卡片，可带小标题。 */
+    /** 往页面加一张玻璃卡片，可带小标题。 */
     LinearLayout section(LinearLayout page, String title) {
         if (title != null) page.addView(text(title, 13, muted, false), size(-2, -2, 6, 18, 0, 8));
         LinearLayout card = column();
-        card.setBackground(round(surface, 24));
+        card.setBackground(pane(surface, 26));
         card.setClipToOutline(true);
         card.setPadding(0, dp(6), 0, dp(6));
         page.addView(card, size(-1, -2, 0, title == null ? 14 : 0, 0, 0));
@@ -102,7 +109,7 @@ final class Ui {
         }
         LinearLayout r = row();
         r.setMinimumHeight(dp(58));
-        r.setPadding(dp(18), dp(10), dp(18), dp(10));
+        r.setPadding(dp(18), dp(11), dp(18), dp(11));
         LinearLayout words = column();
         words.addView(text(title, 16, text, false));
         TextView n = text(note, 12, muted, false);
@@ -120,9 +127,10 @@ final class Ui {
         TextView v = oneLine(text(onClick == null ? value : value + " ›", 15, onClick == null ? muted : primary, false));
         v.setMaxWidth(dp(170));
         r.addView(v, size(-2, -2, 12, 0, 0, 0));
-        r.setTag(new TextView[]{(TextView) ((LinearLayout) r.getChildAt(0)).getChildAt(1), v});
+        LinearLayout words = (LinearLayout) r.getChildAt(r.getChildCount() - 2);
+        r.setTag(new TextView[]{(TextView) words.getChildAt(1), v});
         if (onClick != null) {
-            r.setBackground(ripple(Color.TRANSPARENT, 0));
+            r.setBackground(ripple(new ColorDrawable(Color.TRANSPARENT), 0));
             r.setOnClickListener(x -> onClick.run());
         }
         return r;
@@ -141,7 +149,9 @@ final class Ui {
     TextView button(String label, boolean quiet, Runnable onClick) {
         TextView b = text(label, 17, quiet ? text : onPrimary, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(ripple(quiet ? variant : primary, 18));
+        // 蓝色按钮用较暗的边缘光，白光会让它发灰。
+        Drawable glass = quiet ? pane(variant, 27) : new Glass.Pane(button, dp(27), a.getResources().getDisplayMetrics().density, true);
+        b.setBackground(ripple(glass, 27));
         b.setOnClickListener(v -> onClick.run());
         return b;
     }

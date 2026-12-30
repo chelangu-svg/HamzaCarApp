@@ -25,6 +25,7 @@
 |---|---|
 | **直接跳转** | 在车机上点开就进入选好的应用，不用等待 |
 | **应用列表** | 关掉直接跳转后，在车机上从全部应用里挑 |
+| **液态玻璃** | 悬浮菜单实时透出背后的内容，边缘带折射，浅色深色都有 |
 | **兼容启动** | 应用跑回手机屏时，可以换启动方式 |
 | **应用内更新** | 下载新版本并核对签名，再交给系统安装 |
 
@@ -42,7 +43,7 @@ CarWith 默认不允许应用之间跳转，会提示“投屏应用不支持跳
 adb shell settings put global ucar_ae_projection_debug_mode 2
 ```
 
-然后重连 CarWith。应用首页显示“跳转开关 已开启”就可以了。想恢复原样：
+然后重连 CarWith。应用首页显示“已就绪”就可以了。想恢复原样：
 
 ```
 adb shell settings delete global ucar_ae_projection_debug_mode
@@ -96,4 +97,4 @@ adb shell settings delete global ucar_ae_projection_debug_mode
 
 ---
 
-<sub>思路参考了 [CarWithAppLauncher](https://github.com/XanderYe/CarWithAppLauncher) 和 [CarWithAny](https://github.com/liangalien/carwithany)，未使用其代码。采用 [GPL-3.0](LICENSE) 许可。与小米、宝宝巴士及各车企没有关联，相关名称只用来说明兼容对象。行车时请勿操作手机。</sub>
+<sub>界面的玻璃效果移植自 HamzaLink，图标来自 Material Symbols，见 [NOTICE](NOTICE.md)。思路参考了 [CarWithAppLauncher](https://github.com/XanderYe/CarWithAppLauncher) 和 [CarWithAny](https://github.com/liangalien/carwithany)，未使用其代码。采用 [GPL-3.0](LICENSE) 许可。与小米、宝宝巴士及各车企没有关联，相关名称只用来说明兼容对象。行车时请勿操作手机。</sub>

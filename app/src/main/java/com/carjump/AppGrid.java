@@ -6,7 +6,6 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -54,7 +53,7 @@ final class AppGrid extends BaseAdapter {
         search.setTextColor(ui.text);
         search.setSingleLine(true);
         search.setTextSize(16);
-        search.setBackground(ui.round(ui.surface, 18));
+        search.setBackground(ui.pane(ui.surface, 26));
         search.setPadding(ui.dp(18), 0, ui.dp(18), 0);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -128,9 +127,7 @@ final class AppGrid extends BaseAdapter {
         TextView t = (TextView) cell.getChildAt(1);
         t.setText(app.label);
         t.setTextColor(on ? ui.primary : ui.text);
-        GradientDrawable bg = ui.round(on ? ui.soft : Color.TRANSPARENT, 18);
-        if (on) bg.setStroke(ui.dp(2), ui.primary);
-        cell.setBackground(bg);
+        cell.setBackground(on ? ui.pane(ui.soft, 20) : null);
         return cell;
     }
 }

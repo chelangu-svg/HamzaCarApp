@@ -15,8 +15,8 @@ android {
         minSdk 29
         targetSdk 34
         // CarWith 会校验最低版本号，这里取一个足够大的值。
-        versionCode 100000000
-        versionName '1.1'
+        versionCode 100000001
+        versionName '1.2'
         buildConfigField 'String', 'REPO', '"chelangu-svg/HamzaCarApp"'
     }
 
@@ -36,10 +36,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    testOptions { unitTests { includeAndroidResources = true; all { systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'; systemProperty 'robolectric.dependency.repo.id', 'gcs'; maxHeapSize = '3g' } } }
+    testOptions { unitTests { includeAndroidResources = true; all { systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'; systemProperty 'robolectric.dependency.repo.id', 'gcs'; systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'; maxHeapSize = '3g' } } }
 }
 
 dependencies {
+    compileOnly 'androidx.annotation:annotation:1.9.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16'
 }

@@ -4,9 +4,10 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.view.Gravity;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -18,6 +19,7 @@ import android.widget.Toast;
 /** 手机上的三页：首页、设置、关于，加一个选应用的子页。 */
 final class PhonePages {
     private static final String[] TABS = {"首页", "设置", "关于"};
+    private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_settings, R.drawable.ic_info};
     private static final int PICKER = 3;
     private static final String GITHUB = "https://github.com/";
 
@@ -26,6 +28,9 @@ final class PhonePages {
     private final Updater updater;
     int tab;
     private boolean picking;
+    private Pager pager;
+    /** 选应用时为 null，返回后重建。 */
+    private GlassNav nav;
 
     PhonePages(AppListActivity a, int tab) {
         this.a = a;
@@ -35,63 +40,97 @@ final class PhonePages {
     }
 
     boolean back() {
-        if (picking) picking = false;
-        else if (tab != 0) tab = 0;
+        if (picking) open(tab);
+        else if (tab != 0) open(0);
         else return false;
-        refresh();
         return true;
     }
 
     void open(int which) {
+        boolean wasPicking = picking;
         picking = which == PICKER;
         if (!picking) tab = which;
-        refresh();
+        if (picking || wasPicking || nav == null) refresh();
+        else pager.go(tab, true);
     }
 
     void pick() { open(PICKER); }
 
+    /** 按当前设置重新生成内容。 */
     void refresh() {
         if (picking) {
-            a.setContentView(picker());
+            nav = null;
+            View v = picker();
+            a.setContentView(v);
+            appear(v, 0.25f);
             return;
         }
-        FrameLayout root = new FrameLayout(a);
-        AppListActivity.insets(root);
-        LinearLayout page = ui.column();
-        page.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(110));
-        if (tab == 0) home(page);
-        else if (tab == 1) settings(page);
-        else about(page);
-        ScrollView scroll = new ScrollView(a);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.addView(page);
-        root.addView(scroll);
+        boolean fresh = nav == null;
+        if (fresh) frame();
+        for (int i = 0; i < TABS.length; i++) fill(i);
+        if (fresh) pager.go(tab, false);
+        nav.view.invalidate();
+    }
 
-        LinearLayout nav = ui.row();
-        nav.setBackground(ui.round(ui.surface, 32));
-        nav.setElevation(ui.dp(10));
-        nav.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+    private void fill(int i) {
+        LinearLayout page = ui.column();
+        page.setPadding(ui.dp(18), 0, ui.dp(18), 0);
+        if (i == 0) home(page);
+        else if (i == 1) settings(page);
+        else about(page);
+        ScrollView scroll = (ScrollView) pager.getChildAt(i);
+        scroll.removeAllViews();
+        scroll.addView(page);
+    }
+
+    /** 从右侧滑入并淡入。 */
+    private void appear(View v, float from) {
+        v.setAlpha(0);
+        v.setTranslationX(a.getResources().getDisplayMetrics().widthPixels * from);
+        v.animate().alpha(1).translationX(0).setDuration(280).setInterpolator(new DecelerateInterpolator(2)).start();
+    }
+
+    /** 不随内容重建的部分：可左右滑的三页和悬浮菜单。 */
+    private void frame() {
+        FrameLayout root = new FrameLayout(a);
+        pager = new Pager(a, at -> {
+            if (nav != null) nav.follow(at);
+        }, i -> {
+            // 页面被换掉时系统会取消手势，这时不能再翻页。
+            if (!picking) open(i);
+        });
         for (int i = 0; i < TABS.length; i++) {
-            int to = i;
-            boolean on = i == tab;
-            TextView t = ui.text(TABS[i], 15, on ? ui.primary : ui.muted, on);
-            t.setGravity(Gravity.CENTER);
-            t.setSelected(on);
-            t.setPadding(ui.dp(28), 0, ui.dp(28), 0);
-            t.setBackground(ui.ripple(on ? ui.soft : Color.TRANSPARENT, 26));
-            t.setOnClickListener(v -> open(to));
-            nav.addView(t, new LinearLayout.LayoutParams(-2, ui.dp(48)));
+            ScrollView scroll = new ScrollView(a);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setClipToPadding(false);
+            scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> nav.view.invalidate());
+            pager.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = ui.dp(16);
-        root.addView(nav, lp);
+        root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+        nav = new GlassNav(ui, pager, ICONS, TABS, this::open);
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ui.dp(GlassNav.WIDTH), ui.dp(GlassNav.HEIGHT),
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        root.addView(nav.view, at);
+        Pager pages = pager;
+        View menu = nav.view;
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int bottom = in.getSystemWindowInsetBottom();
+            root.setPadding(in.getSystemWindowInsetLeft(), 0, in.getSystemWindowInsetRight(), 0);
+            // 最后一行能滚到菜单上方。
+            for (int i = 0; i < pages.getChildCount(); i++) {
+                pages.getChildAt(i).setPadding(0, in.getSystemWindowInsetTop(), 0, bottom + ui.dp(GlassNav.HEIGHT + 2 * GlassNav.MARGIN));
+            }
+            at.bottomMargin = bottom + ui.dp(GlassNav.MARGIN);
+            menu.setLayoutParams(at);
+            return in;
+        });
         a.setContentView(root);
         root.requestApplyInsets();
     }
 
     private void title(LinearLayout page, String title, String sub) {
         page.addView(ui.text(title, 30, ui.text, true), ui.size(-2, -2, 4, 22, 0, 0));
-        page.addView(ui.text(sub, 14, ui.muted, false), ui.size(-2, -2, 4, 4, 0, 4));
+        if (sub != null) page.addView(ui.text(sub, 14, ui.muted, false), ui.size(-2, -2, 4, 4, 0, 4));
     }
 
     // ---------------------------------------------------------------- 首页
@@ -129,15 +168,8 @@ final class PhonePages {
         box.addView(ui.button(label == null ? "选择应用" : "更换应用", false, this::pick), ui.size(-1, ui.dp(54), 0, 20, 0, 0));
         if (!allowed) box.addView(ui.button("打开跳转开关", true, this::switchHelp), ui.size(-1, ui.dp(54), 0, 10, 0, 0));
 
-        LinearLayout info = ui.section(page, null);
-        ui.value(info, "跳转开关", allowed ? "已开启" : "未开启", null, allowed ? null : this::switchHelp);
-        String v = CarWith.version(a);
-        ui.value(info, "CarWith", v == null ? "没有找到" : v, null, null);
-
-        LinearLayout how = ui.section(page, "怎么用");
-        ui.value(how, "1  选好要跳转的应用", "", null, null);
-        ui.value(how, "2  停车时连接 CarWith", "", null, null);
-        ui.value(how, "3  在车机上点开“宝宝巴士故事”", "", "HamzaCarApp 在车机上可能显示成这个名字", null);
+        TextView hint = ui.text("车机上可能显示成“宝宝巴士故事”，点它就行。", 13, ui.muted, false);
+        page.addView(hint, ui.size(-1, -2, 6, 14, 6, 0));
     }
 
     void switchHelp() {
@@ -178,20 +210,25 @@ final class PhonePages {
     // ---------------------------------------------------------------- 设置
 
     private void settings(LinearLayout page) {
-        title(page, "设置", "跳转和兼容选项");
+        title(page, "设置", null);
         String label = a.targetLabel();
         LinearLayout jump = ui.section(page, "跳转");
         ui.value(jump, "跳转应用", label == null ? "未选择" : label, null, this::pick);
-        ui.toggle(jump, "点开后直接跳转", "关闭后，在车机上点开会先显示应用列表", a.prefs.autoJump(), a.prefs::setAutoJump);
+        ui.toggle(jump, "点开后直接跳转", "关闭后，在车机上点开会先显示应用列表", a.prefs.autoJump(), on -> {
+            a.prefs.setAutoJump(on);
+            fill(0); // 首页的说明跟着变
+        });
         if (label != null) {
             ui.value(jump, "清除跳转应用", "清除", null, () -> { a.prefs.setDefaultPkg(null); refresh(); });
         }
 
         LinearLayout compat = ui.section(page, "兼容");
         if (label != null) {
-            ui.value(compat, "启动方式", a.prefs.mode(a.prefs.defaultPkg()).label, "打开后跑回手机屏时，换一个试试", this::modes);
+            ui.value(compat, "启动方式", a.prefs.mode(a.prefs.defaultPkg()).label, "跑回手机屏时换一个", this::modes);
         }
         ui.value(compat, "跳转开关", CarWith.jumpAllowed(a) ? "已开启" : "未开启", "CarWith 是否允许应用之间跳转", this::switchHelp);
+        String v = CarWith.version(a);
+        ui.value(compat, "CarWith 版本", v == null ? "没有找到" : v, null, null);
     }
 
     private void modes() {
@@ -221,8 +258,10 @@ final class PhonePages {
         link(family, "HamzaCarLink", "把小米 CarWith 投到亿连车机", "chelangu-svg/HamzaCarLink");
 
         LinearLayout thanks = ui.section(page, "开源致谢");
-        link(thanks, "CarWithAppLauncher", "XanderYe · 同类应用，思路参考，未使用其代码", "XanderYe/CarWithAppLauncher");
-        link(thanks, "CarWithAny", "liangalien · CarWith 跳转开关的研究，未使用其代码", "liangalien/carwithany");
+        link(thanks, "CarWithAppLauncher", "XanderYe · 思路参考", "XanderYe/CarWithAppLauncher");
+        link(thanks, "CarWithAny", "liangalien · 跳转开关研究", "liangalien/carwithany");
+
+        link(thanks, "Material Symbols", "Google · 图标，Apache-2.0", "google/material-design-icons");
 
         LinearLayout more = ui.section(page, "项目");
         link(more, "源代码", "GPL-3.0", BuildConfig.REPO);

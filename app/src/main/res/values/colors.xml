@@ -1,14 +1,16 @@
 <resources>
-    <color name="bg">#EEF5FB</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_variant">#E1EBF5</color>
-    <color name="text">#0A1F3A</color>
-    <color name="muted">#566A84</color>
-    <color name="primary">#0A66D0</color>
+    <color name="bg">#D2E9FC</color>
+    <color name="surface">#8CFFFFFF</color>
+    <color name="surface_variant">#66FFFFFF</color>
+    <color name="text">#102A43</color>
+    <color name="muted">#3E5770</color>
+    <color name="primary">#0A5FCB</color>
     <color name="on_primary">#FFFFFF</color>
-    <color name="primary_soft">#D9EAFE</color>
-    <color name="divider">#E1E8F1</color>
-    <color name="ok">#0E8A6A</color>
-    <color name="warn">#B84A12</color>
+    <color name="primary_soft">#300A6CE0</color>
+    <color name="divider">#1C1D5FA8</color>
+    <color name="ok">#1E8250</color>
+    <color name="warn">#9A5200</color>
+    <color name="button">#0A6CE0</color>
+    <color name="dialog">#F7FBFF</color>
     <bool name="light">true</bool>
 </resources>
