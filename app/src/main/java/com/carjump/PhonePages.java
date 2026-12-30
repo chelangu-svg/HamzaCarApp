@@ -253,16 +253,6 @@ final class PhonePages {
         row[0] = ui.value(update, "检查更新", "检查", "", () -> updater.click());
         updater.bind((TextView[]) row[0].getTag());
 
-        LinearLayout family = ui.section(page, "兄弟软件");
-        link(family, "HamzaLink", "自己做的一套车机界面", "chelangu-svg/HamzaLink");
-        link(family, "HamzaCarLink", "把小米 CarWith 投到亿连车机", "chelangu-svg/HamzaCarLink");
-
-        LinearLayout thanks = ui.section(page, "开源致谢");
-        link(thanks, "CarWithAppLauncher", "XanderYe · 思路参考", "XanderYe/CarWithAppLauncher");
-        link(thanks, "CarWithAny", "liangalien · 跳转开关研究", "liangalien/carwithany");
-
-        link(thanks, "Material Symbols", "Google · 图标，Apache-2.0", "google/material-design-icons");
-
         LinearLayout more = ui.section(page, "项目");
         link(more, "源代码", "GPL-3.0", BuildConfig.REPO);
 
