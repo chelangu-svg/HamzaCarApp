@@ -3,8 +3,7 @@ package com.carjump;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Intent;
-import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
@@ -21,7 +20,6 @@ final class PhonePages {
     private static final String[] TABS = {"首页", "设置", "关于"};
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_settings, R.drawable.ic_info};
     private static final int PICKER = 3;
-    private static final String GITHUB = "https://github.com/";
 
     private final AppListActivity a;
     private final Ui ui;
@@ -135,8 +133,27 @@ final class PhonePages {
 
     // ---------------------------------------------------------------- 首页
 
+    /** 应用图标，固定用圆角方形，不随桌面的图标形状变化。 */
+    private View logo() {
+        FrameLayout box = new FrameLayout(a);
+        GradientDrawable bg = (GradientDrawable) a.getDrawable(R.drawable.ic_launcher_background).mutate();
+        bg.setCornerRadius(ui.dp(12));
+        box.setBackground(bg);
+        ImageView mark = new ImageView(a);
+        mark.setImageResource(R.drawable.ic_launcher_foreground);
+        // 前景图四周是给桌面裁切留的空白，放大后只露出中间。
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ui.dp(66), ui.dp(66), Gravity.CENTER);
+        lp.setMargins(-ui.dp(11), -ui.dp(11), -ui.dp(11), -ui.dp(11));
+        box.addView(mark, lp);
+        return box;
+    }
+
     private void home(LinearLayout page) {
-        title(page, "HamzaCarApp", "在车机上打开手机里的任意应用");
+        LinearLayout brand = ui.row();
+        brand.addView(logo(), ui.size(ui.dp(44), ui.dp(44), 0, 0, 12, 0));
+        brand.addView(ui.text("HamzaCarApp", 30, ui.text, true));
+        page.addView(brand, ui.size(-2, -2, 4, 22, 0, 0));
+        page.addView(ui.text("在车机上打开手机里的任意应用", 14, ui.muted, false), ui.size(-2, -2, 4, 8, 0, 4));
         boolean allowed = CarWith.jumpAllowed(a);
         String label = a.targetLabel();
 
@@ -248,28 +265,15 @@ final class PhonePages {
 
     private void about(LinearLayout page) {
         title(page, "关于", "HamzaCarApp " + BuildConfig.VERSION_NAME);
-        LinearLayout update = ui.section(page, "更新");
+        LinearLayout update = ui.section(page, null);
         LinearLayout[] row = new LinearLayout[1];
         row[0] = ui.value(update, "检查更新", "检查", "", () -> updater.click());
         updater.bind((TextView[]) row[0].getTag());
-
-        LinearLayout more = ui.section(page, "项目");
-        link(more, "源代码", "GPL-3.0", BuildConfig.REPO);
 
         TextView note = ui.text("为了能出现在车机上，本应用使用了 CarWith 支持的包名 " + a.getPackageName()
                 + "，与宝宝巴士、小米等公司没有关联。应用不含统计和上报，只有点“检查更新”时才会访问 GitHub。\n\n行车时请勿操作手机。",
                 13, ui.muted, false);
         note.setLineSpacing(ui.dp(4), 1);
         page.addView(note, ui.size(-1, -2, 6, 18, 6, 0));
-    }
-
-    private void link(LinearLayout card, String title, String note, String repo) {
-        ui.value(card, title, "查看", note, () -> {
-            try {
-                a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB + repo)));
-            } catch (android.content.ActivityNotFoundException e) {
-                Toast.makeText(a, "没有可以打开网页的应用", Toast.LENGTH_SHORT).show();
-            }
-        });
     }
 }
