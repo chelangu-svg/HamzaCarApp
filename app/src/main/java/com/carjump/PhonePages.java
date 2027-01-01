@@ -193,12 +193,12 @@ final class PhonePages {
         new AlertDialog.Builder(a).setTitle("打开跳转开关")
                 .setMessage("CarWith 默认不允许应用之间跳转。用数据线连接电脑，执行一次下面的命令，再重连 CarWith：\n\n"
                         + CarWith.ADB_ON + "\n\n需要先在开发者选项里打开“USB 调试”和“USB 调试（安全设置）”。")
-                .setPositiveButton("复制命令", (d, w) -> copy())
+                .setPositiveButton("复制命令", (d, w) -> copy(CarWith.ADB_ON))
                 .setNegativeButton("关闭", null).show();
     }
 
-    private void copy() {
-        a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("adb", CarWith.ADB_ON));
+    private void copy(String text) {
+        a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("HamzaCarApp", text));
         Toast.makeText(a, "已复制", Toast.LENGTH_SHORT).show();
     }
 
@@ -246,6 +246,7 @@ final class PhonePages {
         ui.value(compat, "跳转开关", CarWith.jumpAllowed(a) ? "已开启" : "未开启", "CarWith 是否允许应用之间跳转", this::switchHelp);
         String v = CarWith.version(a);
         ui.value(compat, "CarWith 版本", v == null ? "没有找到" : v, null, null);
+        ui.value(compat, "跳转记录", "复制", "车机上不正常时，复制出来反馈", () -> copy(JumpLog.report(a, a.prefs)));
     }
 
     private void modes() {

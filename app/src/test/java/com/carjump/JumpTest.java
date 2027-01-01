@@ -34,6 +34,7 @@ public class JumpTest {
     @Before
     public void setUp() {
         app = RuntimeEnvironment.getApplication();
+        AppListActivity.recentJumps.clear();
         install(MAPS, "谷歌地图", 0xFF34A853, false);
         install(AMAP, "高德地图", 0xFF2979FF, true);
         install("tv.danmaku.bili", "哔哩哔哩", 0xFFFB7299, false);
@@ -260,17 +261,85 @@ public class JumpTest {
 
     static void idle(long ms) { shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
 
+    void allowJump() { Settings.Global.putInt(app.getContentResolver(), CarWith.SWITCH_KEY, 2); }
+
     @Test
-    public void jumpsStraightAwayOnCar() {
+    public void jumpsThenGetsOutOfTheWay() {
+        allowJump();
         new Prefs(app).setDefaultPkg(MAPS);
-        ActivityController<CarActivity> c = onCar();
-        idle(300);
-        ShadowActivity.IntentForResult r = next(c.get());
+        Activity a = onCar().get();
+        idle(500);
+        assertNull("画面还没稳定，不能跳", next(a));
+        idle(200);
+        ShadowActivity.IntentForResult r = next(a);
         assertEquals(MAPS, r.intent.getComponent().getPackageName());
         assertEquals(car, launchDisplay(r));
-        assertFalse(c.get().isFinishing());
-        c.pause().stop();
-        assertTrue("被目标应用盖住后要关掉自己，下次点开才会再跳", c.get().isFinishing());
+        assertFalse(a.isFinishing());
+        idle(900);
+        assertTrue("即使没被盖住，也要自己让开", a.isFinishing());
+    }
+
+    @Test
+    public void leavesAtOnceWhenCovered() {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        ActivityController<CarActivity> c = onCar();
+        idle(650);
+        assertNotNull(next(c.get()));
+        c.pause();
+        assertTrue(c.get().isFinishing());
+    }
+
+    @Test
+    public void waitsForCarWithToSettleTheScreen() {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        ActivityController<CarActivity> c = onCar();
+        for (int i = 0; i < 3; i++) {
+            idle(400);
+            assertNull("画面刚变过，要重新等", next(c.get()));
+            android.content.res.Configuration cfg = new android.content.res.Configuration(c.get().getResources().getConfiguration());
+            cfg.densityDpi += 40;
+            c.get().onConfigurationChanged(cfg);
+        }
+        idle(900);
+        assertNotNull("但不能一直等下去", next(c.get()));
+    }
+
+    @Test
+    public void tappingInListAlsoLeaves() throws Exception {
+        allowJump();
+        Activity a = onCar().get();
+        click(a, MAPS);
+        assertNotNull(next(a));
+        idle(900);
+        assertTrue(a.isFinishing());
+    }
+
+    @Test
+    public void stopsWhenRelaunchedOverAndOver() throws Exception {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        for (int i = 0; i < 3; i++) {
+            Activity a = onCar().get();
+            idle(1600);
+            assertNotNull(next(a));
+        }
+        Activity a = onCar().get();
+        idle(1600);
+        assertNull(next(a));
+        assertFalse(a.isFinishing());
+        assertTrue(loaded(a).getAdapter().getCount() > 0);
+    }
+
+    @Test
+    public void logTellsWhatHappened() {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        onCar();
+        idle(1600);
+        String r = JumpLog.report(app, new Prefs(app));
+        for (String s : new String[]{"在车机上打开", "打开 " + MAPS, "关闭自己", "屏幕" + car, "dpi", "已开启"}) assertTrue(s + "\n" + r, r.contains(s));
     }
 
     @Test

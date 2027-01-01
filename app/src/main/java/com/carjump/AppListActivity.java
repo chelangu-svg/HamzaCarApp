@@ -2,11 +2,13 @@ package com.carjump;
 
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,9 +28,17 @@ import java.util.concurrent.Executors;
  * CarWith 在不同车机上可能打开任何一个入口，所以两个入口都带全部逻辑，按所在屏幕决定。
  */
 public abstract class AppListActivity extends Activity {
-    /** 等 CarWith 把本应用切到前台再跳，太早可能被它的切换动作盖掉。人感觉不到。 */
-    static final int JUMP_DELAY_MS = 250;
-    /** 跳转后这么久还停在本页，说明没跳成，换成列表。 */
+    /**
+     * CarWith 把本应用放上车机屏后还会再改一次屏幕的 DPI。太早跳，目标应用会按错误的尺寸启动，
+     * 也可能被它的切换动作盖掉。所以等画面这么久没有变化再跳，最多等 {@link #SETTLE_LIMIT_MS}。
+     */
+    static final int SETTLE_MS = 600;
+    static final int SETTLE_LIMIT_MS = 2000;
+    /** 跳转后最多这么久就关掉自己，不挡住目标应用。 */
+    static final int LEAVE_MS = 800;
+    /** 短时间内反复被拉起又跳转时停下来显示列表，避免死循环。 */
+    private static final int LOOP_WINDOW_MS = 10_000, LOOP_MAX = 3;
+    /** 跳转开关没开时，跳转后这么久还停在本页就换成列表。 */
     static final int JUMP_TIMEOUT_MS = 4000;
 
     private enum Page { NONE, PHONE, CAR_LIST, JUMPING }
@@ -36,6 +47,9 @@ public abstract class AppListActivity extends Activity {
     final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Runnable jump = this::jump;
     private final Runnable showCarList = () -> show(Page.CAR_LIST);
+    private final Runnable leave = this::leave;
+    static final ArrayDeque<Long> recentJumps = new ArrayDeque<>();
+    private long shownAt;
     Prefs prefs;
     Ui ui;
     PhonePages phone;
@@ -66,11 +80,32 @@ public abstract class AppListActivity extends Activity {
         if (!onCar()) {
             jumped = false;
             show(Page.PHONE);
-        } else if (!jumped && prefs.autoJump() && targetLabel() != null) {
+            return;
+        }
+        JumpLog.add(this, jumped ? "又回到前台" : "在车机上打开");
+        if (!jumped && prefs.autoJump() && targetLabel() != null && !looping()) {
             show(Page.JUMPING);
-            main.postDelayed(jump, JUMP_DELAY_MS);
+            shownAt = SystemClock.uptimeMillis();
+            main.postDelayed(jump, SETTLE_MS);
         } else {
             show(Page.CAR_LIST);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (page != Page.JUMPING && page != Page.CAR_LIST) return;
+        JumpLog.add(this, "画面变化");
+        // 尺寸都是按旧 DPI 算的，重新排一遍。
+        Page now = page;
+        ui = new Ui(this);
+        page = Page.NONE;
+        show(now);
+        if (now == Page.JUMPING && !jumped && main.hasCallbacks(jump)) {
+            main.removeCallbacks(jump);
+            long left = shownAt + SETTLE_LIMIT_MS - SystemClock.uptimeMillis();
+            main.postDelayed(jump, Math.max(0, Math.min(SETTLE_MS, left)));
         }
     }
 
@@ -79,13 +114,28 @@ public abstract class AppListActivity extends Activity {
         super.onPause();
         main.removeCallbacks(jump);
         main.removeCallbacks(showCarList);
+        // 有别的画面盖上来了，说明跳转已经开始，立刻让开。
+        if (main.hasCallbacks(leave)) leave();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         // 目标应用已经盖住本页。关掉自己，下次在车机上点开才会重新跳转。
-        if (jumped && !isChangingConfigurations()) finish();
+        if (jumped && !isChangingConfigurations() && !isFinishing()) finish();
+    }
+
+    private void leave() {
+        main.removeCallbacks(leave);
+        if (isFinishing()) return;
+        JumpLog.add(this, "关闭自己");
+        finishAndRemoveTask();
+    }
+
+    private static boolean looping() {
+        long now = SystemClock.uptimeMillis();
+        while (!recentJumps.isEmpty() && now - recentJumps.peek() > LOOP_WINDOW_MS) recentJumps.poll();
+        return recentJumps.size() >= LOOP_MAX;
     }
 
     @Override
@@ -114,14 +164,17 @@ public abstract class AppListActivity extends Activity {
     // ---------------------------------------------------------------- 跳转
 
     private void jump() {
-        if (open(prefs.defaultPkg())) main.postDelayed(showCarList, JUMP_TIMEOUT_MS);
-        else show(Page.CAR_LIST);
+        recentJumps.add(SystemClock.uptimeMillis());
+        if (!open(prefs.defaultPkg())) show(Page.CAR_LIST);
+        else if (!CarWith.jumpAllowed(this)) main.postDelayed(showCarList, JUMP_TIMEOUT_MS);
     }
 
     private boolean open(String pkg) {
         String error = Launcher.launch(this, pkg, prefs.mode(pkg));
         if (error != null) Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-        // 从列表里点开的不算，按返回还能回到列表。
+        JumpLog.add(this, "打开 " + pkg + (error == null ? "" : " " + error));
+        // 开关没开时跳转会被拦，留在原处，不能把自己关掉。
+        if (error == null && CarWith.jumpAllowed(this)) main.postDelayed(leave, LEAVE_MS);
         jumped = error == null && page == Page.JUMPING;
         return error == null;
     }
