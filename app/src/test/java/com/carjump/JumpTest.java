@@ -639,12 +639,56 @@ public class JumpTest {
         assertEquals(0, a.phone.tab);
     }
 
+    static android.app.AlertDialog typeDialog() { return (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog(); }
+
+    /** 在类型弹窗里选第 i 个，-1 是用自动分好的那个。 */
+    static void pickType(int i) {
+        android.widget.ListView list = typeDialog().getListView();
+        int at = i < 0 ? list.getCheckedItemPosition() : i;
+        list.performItemClick(list.getAdapter().getView(at, null, list), at, at);
+        idle(100);
+    }
+
+    static void category(String pkg, int category) throws Exception {
+        shadowOf(app().getPackageManager()).getInternalMutablePackageInfo(pkg).applicationInfo.category = category;
+    }
+
+    static android.app.Application app() { return org.robolectric.RuntimeEnvironment.getApplication(); }
+
+    @Test
+    public void guessesTypeAndKeepsVideoParked() throws Exception {
+        assertEquals(AppType.OTHER, AppType.guess(app, MAPS));
+        IntentFilter geo = new IntentFilter(Intent.ACTION_VIEW);
+        geo.addDataScheme("geo");
+        add(MAPS, MAPS + ".Geo", "谷歌地图", geo);
+        assertEquals("能打开坐标的是地图", AppType.MAP, AppType.guess(app, MAPS));
+        category(MAPS, ApplicationInfo.CATEGORY_AUDIO);
+        assertEquals("应用自己的声明优先", AppType.MUSIC, AppType.guess(app, MAPS));
+
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        a.phone.open(4);
+        idle(600);
+        click(a, MAPS);
+        assertEquals(4, typeDialog().getListView().getCount());
+        assertEquals(1, typeDialog().getListView().getCheckedItemPosition());
+        typeDialog().dismiss();
+        category(MAPS, ApplicationInfo.CATEGORY_VIDEO);
+        click(a, MAPS);
+        assertEquals("视频应用只能是视频", 1, typeDialog().getListView().getCount());
+    }
+
     /** 点选应用、保存，等后台脚本跑完，返回弹窗里的报错，没有报错时为 null。 */
     static String saveRoot(PhoneActivity a, String... pkgs) throws Exception {
         org.robolectric.shadows.ShadowDialog.reset();
         a.phone.open(4);
         idle(600);
-        for (String p : pkgs) click(a, p);
+        for (String p : pkgs) {
+            click(a, p);
+            if (new Prefs(app()).rootApps(app()).containsKey(p)) typeDialog().getButton(android.content.DialogInterface.BUTTON_NEUTRAL).performClick();
+            else pickType(-1);
+            idle(50);
+        }
+        org.robolectric.shadows.ShadowDialog.reset();
         java.util.ArrayList<View> found = new java.util.ArrayList<>();
         a.getWindow().getDecorView().findViewsWithText(found, "保存", View.FIND_VIEWS_WITH_TEXT);
         android.widget.TextView save = null;
@@ -675,20 +719,21 @@ public class JumpTest {
             RootList.su = java.util.Arrays.asList("env", "T_CACHE=" + cache, "T_DIR=" + dir.resolve("d"), "sh", "-c");
             String error = saveRoot(a, MAPS);
             assertTrue(error, error.startsWith("没找到 CarWith 的名单缓存"));
-            assertTrue("失败时不能记成已加入", new Prefs(app).rootApps().isEmpty());
+            assertTrue("失败时不能记成已加入", new Prefs(app).rootApps(app).isEmpty());
 
             java.nio.file.Files.write(list, original.getBytes());
             a.onBackPressed();
             assertNull(saveRoot(a, MAPS));
-            assertEquals(java.util.Collections.singleton(MAPS), new Prefs(app).rootApps());
+            assertEquals(java.util.Collections.singletonMap(MAPS, AppType.OTHER), new Prefs(app).rootApps(app));
             String now = new String(java.nio.file.Files.readAllBytes(list));
             org.json.JSONArray apps = new org.json.JSONObject(now).getJSONObject("data").getJSONArray("appWhiteList");
             assertEquals(2, apps.length());
             assertEquals(MAPS, apps.getJSONObject(0).getString("packageName"));
+            assertEquals("不能是视频类，否则行车时不让用", 17, apps.getJSONObject(0).getInt("appCategory"));
             assertTrue(new String(java.nio.file.Files.readAllBytes(cache.resolve("journal"))).contains("CLEAN " + key + " " + now.length() + "\n"));
 
             assertNull("再点一次是取消", saveRoot(a, MAPS));
-            assertTrue(new Prefs(app).rootApps().isEmpty());
+            assertTrue(new Prefs(app).rootApps(app).isEmpty());
             assertEquals(original, new String(java.nio.file.Files.readAllBytes(list)));
         } finally {
             RootList.su = su;
@@ -705,7 +750,7 @@ public class JumpTest {
             a.onBackPressed();
             RootList.su = java.util.Arrays.asList("sh", "-c", "echo Permission denied; exit 1");
             assertTrue(saveRoot(a, MAPS).contains("没有拿到 Root 权限"));
-            assertTrue(new Prefs(app).rootApps().isEmpty());
+            assertTrue(new Prefs(app).rootApps(app).isEmpty());
         } finally {
             RootList.su = su;
         }
@@ -759,7 +804,7 @@ public class JumpTest {
                 a.phone.open(4);
                 idle(600);
                 click(a, MAPS);
-                idle(100);
+                pickType(0);
                 shoot(a, "phone-root" + suffix);
             }
             if (i == 2) {

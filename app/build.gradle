@@ -15,8 +15,8 @@ android {
         minSdk 33
         targetSdk 34
         // CarWith 会校验最低版本号，这里取一个足够大的值。
-        versionCode 100000007
-        versionName '1.8'
+        versionCode 100000008
+        versionName '1.9'
         buildConfigField 'String', 'REPO', '"chelangu-svg/HamzaCarApp"'
     }
 

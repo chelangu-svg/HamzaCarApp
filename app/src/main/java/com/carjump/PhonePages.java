@@ -19,9 +19,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /** 手机上的三页：首页、设置、关于，加一个选应用的子页。 */
 final class PhonePages {
@@ -246,7 +248,7 @@ final class PhonePages {
 
     private LinearLayout picker() {
         LinearLayout root = subPage("选择应用");
-        AppGrid apps = new AppGrid(ui, Collections.singleton(a.prefs.defaultPkg()), app -> {
+        AppGrid apps = new AppGrid(ui, Collections.singletonMap(a.prefs.defaultPkg(), null), app -> {
             a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             a.prefs.setDefaultPkg(app.pkg);
             back();
@@ -260,14 +262,22 @@ final class PhonePages {
     /** 多选：直接加进 CarWith 名单的应用。 */
     private LinearLayout rootPicker() {
         LinearLayout root = subPage("加到车机主页");
-        root.addView(ui.text("选好后点保存。CarWith 会重启，请停车时操作。卸载本应用前，先在这里取消全部应用并保存。", 13, ui.muted, false),
+        root.addView(ui.text("点应用选类型，选好后点保存。CarWith 会重启，请停车时操作。卸载本应用前，先在这里取消全部应用并保存。", 13, ui.muted, false),
                 ui.size(-1, -2, 22, 0, 22, 14));
-        Set<String> chosen = new TreeSet<>(a.prefs.rootApps());
+        Map<String, AppType> chosen = a.prefs.rootApps(a);
+        Map<String, String> notes = new HashMap<>();
+        chosen.forEach((pkg, type) -> notes.put(pkg, type.brief()));
         AppGrid[] apps = new AppGrid[1];
-        apps[0] = new AppGrid(ui, chosen, app -> {
-            if (!chosen.remove(app.pkg)) chosen.add(app.pkg);
+        apps[0] = new AppGrid(ui, notes, app -> chooseType(app, chosen.get(app.pkg), type -> {
+            if (type == null) {
+                chosen.remove(app.pkg);
+                notes.remove(app.pkg);
+            } else {
+                chosen.put(app.pkg, type);
+                notes.put(app.pkg, type.brief());
+            }
             apps[0].notifyDataSetChanged();
-        });
+        }));
         root.addView(apps[0].search, ui.size(-1, ui.dp(52), 18, 0, 18, 4));
         root.addView(apps[0].grid, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView[] save = new TextView[1];
@@ -291,6 +301,23 @@ final class PhonePages {
         root.addView(save[0], ui.size(-1, ui.dp(54), 18, 8, 18, 14));
         a.load(apps[0]);
         return root;
+    }
+
+    /** 选类型，已加入的还可以移除（传回 null）。 */
+    private void chooseType(AppGrid.App app, AppType now, Consumer<AppType> done) {
+        boolean parked = AppType.parkedOnly(a, app.pkg);
+        AppType[] all = parked ? new AppType[]{AppType.VIDEO} : AppType.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = all[i].label;
+        AppType on = parked ? AppType.VIDEO : now == null ? AppType.guess(a, app.pkg) : now;
+        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(app.label + "是什么类型")
+                .setSingleChoiceItems(names, Arrays.asList(all).indexOf(on), (d, i) -> {
+                    done.accept(all[i]);
+                    d.dismiss();
+                })
+                .setNegativeButton("取消", null);
+        if (now != null) b.setNeutralButton("移除", (d, w) -> done.accept(null));
+        b.show();
     }
 
     // ---------------------------------------------------------------- 设置
@@ -318,7 +345,7 @@ final class PhonePages {
         }
 
         LinearLayout su = ui.section(page, "需要 Root");
-        int added = a.prefs.rootApps().size();
+        int added = a.prefs.rootApps(a).size();
         ui.value(su, "加到车机主页", added == 0 ? "选择应用" : added + " 个应用", "直接显示在 CarWith 里，点开不用跳转。手机没有 Root 就不用管", () -> open(ROOT));
 
         LinearLayout compat = ui.section(page, "兼容");
@@ -328,7 +355,13 @@ final class PhonePages {
         ui.value(compat, "跳转开关", CarWith.jumpAllowed(a) ? "已开启" : "未开启", "CarWith 是否允许应用之间跳转", this::switchHelp);
         String v = CarWith.version(a);
         ui.value(compat, "CarWith 版本", v == null ? "没有找到" : v, null, null);
-        ui.value(compat, "跳转记录", "复制", "车机上不正常时，复制出来反馈", () -> copy(JumpLog.report(a, a.prefs)));
+        ui.value(compat, "跳转记录", "复制", "车机上不正常时，保持画面不动，在这里复制出来反馈", this::copyReport);
+    }
+
+    private void copyReport() {
+        String log = JumpLog.report(a, a.prefs);
+        if (a.prefs.rootApps(a).isEmpty()) copy(log);
+        else a.rootDiag(said -> copy(log + "\n\n" + said));
     }
 
     private void modes() {

@@ -58,9 +58,9 @@ adb shell settings delete global ucar_ae_projection_debug_mode
 
 ## 有 Root 的手机
 
-在“设置 → 加到车机主页”里选应用，点保存并允许 Root，再重连 CarWith。选中的应用会直接出现在车机上，不用跳转，也不需要 Xposed 或 LSPosed。
+在“设置 → 加到车机主页”里点应用、选类型（已经自动分好），点保存并允许 Root，再重连 CarWith。选中的应用会直接出现在车机上，不用跳转，也不需要 Xposed 或 LSPosed。标了“P”的视频类只能在停车时使用。
 
-它修改的是 CarWith 缓存在手机里的应用名单，并拦住名单的更新地址，不改 CarWith 安装包和系统分区。取消全部应用并保存就会还原，卸载本应用前请先还原。这个功能按 CarWith 4.0.3 编写，还没有实车验证。
+它修改的是 CarWith 缓存在手机里的应用名单，并拦住名单的更新地址，不改 CarWith 安装包和系统分区。取消全部应用并保存就会还原，卸载本应用前请先还原。这个功能按 CarWith 4.0.3 编写，已在一台实车上跑通。
 
 ## 界面预览
 

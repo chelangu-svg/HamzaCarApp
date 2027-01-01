@@ -3,10 +3,10 @@ package com.carjump;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
 
 final class Prefs {
     private final SharedPreferences sp;
@@ -39,7 +39,19 @@ final class Prefs {
     void setMode(String pkg, Launcher.Mode m) { sp.edit().putString("mode:" + pkg, m.name()).apply(); }
 
     /** 已用 root 加进 CarWith 名单的应用。 */
-    Set<String> rootApps() { return sp.getStringSet("root", Collections.emptySet()); }
+    Map<String, AppType> rootApps(Context c) {
+        Map<String, AppType> apps = new TreeMap<>();
+        for (String pkg : sp.getStringSet("root", Collections.emptySet())) {
+            // 1.8 没有类型，按应用自己的声明补上。
+            String type = sp.getString("type:" + pkg, null);
+            apps.put(pkg, type == null ? AppType.guess(c, pkg) : AppType.valueOf(type));
+        }
+        return apps;
+    }
 
-    void setRootApps(Collection<String> pkgs) { sp.edit().putStringSet("root", new HashSet<>(pkgs)).apply(); }
+    void setRootApps(Map<String, AppType> apps) {
+        SharedPreferences.Editor e = sp.edit().putStringSet("root", new HashSet<>(apps.keySet()));
+        apps.forEach((pkg, type) -> e.putString("type:" + pkg, type.name()));
+        e.apply();
+    }
 }

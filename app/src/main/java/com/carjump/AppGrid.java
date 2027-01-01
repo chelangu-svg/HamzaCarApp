@@ -24,7 +24,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 
 /** 可搜索的应用宫格。 */
@@ -38,11 +37,12 @@ final class AppGrid extends BaseAdapter {
     final EditText search;
     final GridView grid;
     private final Ui ui;
-    private final Set<String> chosen;
+    /** 选中的包名，值是图标下面的小字，可以为 null。 */
+    private final Map<String, String> chosen;
     private final List<App> all = new ArrayList<>();
     private final List<App> shown = new ArrayList<>();
 
-    AppGrid(Ui ui, Set<String> chosen, Consumer<App> onClick) {
+    AppGrid(Ui ui, Map<String, String> chosen, Consumer<App> onClick) {
         this.ui = ui;
         this.chosen = chosen;
 
@@ -119,13 +119,19 @@ final class AppGrid extends BaseAdapter {
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, ui.dp(8), 0, 0);
             cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            TextView note = Ui.oneLine(ui.text("", 11, ui.muted, false));
+            note.setGravity(Gravity.CENTER);
+            cell.addView(note, new LinearLayout.LayoutParams(-1, -2));
         }
         App app = shown.get(i);
-        boolean on = chosen.contains(app.pkg);
+        boolean on = chosen.containsKey(app.pkg);
         ((ImageView) cell.getChildAt(0)).setImageDrawable(app.icon);
         TextView t = (TextView) cell.getChildAt(1);
         t.setText(app.label);
         t.setTextColor(on ? ui.primary : ui.text);
+        String note = chosen.get(app.pkg);
+        ((TextView) cell.getChildAt(2)).setText(note);
+        cell.getChildAt(2).setVisibility(note == null ? View.GONE : View.VISIBLE);
         cell.setBackground(on ? ui.pane(ui.soft, 20) : null);
         return cell;
     }

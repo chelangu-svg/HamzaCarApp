@@ -22,9 +22,9 @@ import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -316,14 +316,23 @@ public abstract class AppListActivity extends Activity {
     }
 
     /** 在后台用 root 保存名单。只提交还装着的应用，卸载了的自动去掉。 */
-    void saveRootApps(Set<String> pkgs, Consumer<String> done) {
-        List<String> installed = new ArrayList<>();
-        for (String pkg : pkgs) if (getPackageManager().getLaunchIntentForPackage(pkg) != null) installed.add(pkg);
+    void saveRootApps(Map<String, AppType> apps, Consumer<String> done) {
+        Map<String, AppType> installed = new TreeMap<>(apps);
+        installed.keySet().removeIf(pkg -> getPackageManager().getLaunchIntentForPackage(pkg) == null);
         new Thread(() -> {
             String error = RootList.apply(getApplicationContext(), installed);
             if (error == null) prefs.setRootApps(installed);
             main.post(() -> {
                 if (!isDestroyed()) done.accept(error);
+            });
+        }).start();
+    }
+
+    void rootDiag(Consumer<String> done) {
+        new Thread(() -> {
+            String said = RootList.diag(getApplicationContext());
+            main.post(() -> {
+                if (!isDestroyed()) done.accept(said);
             });
         }).start();
     }

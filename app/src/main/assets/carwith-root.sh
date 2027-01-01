@@ -4,7 +4,9 @@
 #   加入应用：su -c sh carwith-root.sh add 包名 [包名...]
 #   移除应用：su -c sh carwith-root.sh del 包名 [包名...]
 #   只留这些：su -c sh carwith-root.sh set 包名 [包名...]
+#   画面信息：su -c sh carwith-root.sh diag
 #   全部还原：su -c sh carwith-root.sh off
+# 包名后面可以带类型：包名=map、=music、=video（只能停车时用）、=other，不写就是 other。
 # 做法：改 CarWith 缓存在手机里的云端名单，并拦住它的名单更新地址，免得被覆盖。
 # 不修改 CarWith 安装包，也不写系统分区。
 
@@ -36,6 +38,15 @@ unblock() {
     ! blocked || umount $HOSTS
 }
 
+# 让应用按车机屏的大小重新排版，不留黑边。系统会记住，重启后仍然有效。
+resizable() {  # enable 或 reset
+    [ -n "$T_CACHE" ] && return 0
+    while read -r p t; do
+        [ -n "$p" ] && am compat $1 FORCE_RESIZE_APP "$p" </dev/null >/dev/null 2>&1
+    done < "$DIR/apps"
+    return 0
+}
+
 stop_app() { [ -n "$T_CACHE" ] || am force-stop $PKG; }
 
 # 用 $1 的内容原地覆盖缓存，保留原来的属主和 SELinux 标签
@@ -57,18 +68,21 @@ apply() {
     grep -q '"appWhiteList" *: *\[ *{' "$DIR/original.json" || die "名单格式和预期不同，没有改动"
     new=
     id=30001
-    while read -r p; do
+    while read -r p t; do
         [ -n "$p" ] || continue
+        # CarWith 的分类编号：2 是视频，行车时不让用
+        case $t in map) c=0 ;; music) c=1 ;; video) c=2 ;; *) c=17 ;; esac
         if grep -q "\"packageName\" *: *\"$p\"" "$DIR/original.json"; then
             echo "$p 本来就在 CarWith 的配置里，跳过"
             continue
         fi
-        new="$new{\"packageName\":\"$p\",\"appName\":\"$p\",\"applicationType\":\"other\",\"castType\":2,\"appMode\":6,\"appCategory\":2,\"versionCode\":0,\"appId\":$id,$MARK},"
+        new="$new{\"packageName\":\"$p\",\"appName\":\"$p\",\"applicationType\":\"other\",\"castType\":2,\"appMode\":6,\"appCategory\":$c,\"versionCode\":0,\"appId\":$id,$MARK},"
         id=$((id+1))
     done < "$DIR/apps"
     sed "s/\"appWhiteList\" *: *\[/&$new/" "$DIR/original.json" > "$DIR/new.json" && [ -s "$DIR/new.json" ] ||
         die "生成名单失败，没有改动"
     stop_app
+    resizable enable
     put "$DIR/new.json" || die "写入失败，请执行 off 还原"
     block || die "名单已写入，但没拦住更新地址，联网后会被覆盖"
     [ -n "$T_CACHE" ] && return 0
@@ -96,16 +110,20 @@ case $cmd in
 add|del|set)
     [ $# -gt 0 ] || die "后面要写包名"
     for p; do
-        echo "$p" | grep -Eq '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$' || die "包名不对：$p"
+        echo "$p" | grep -Eq '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+(=(map|music|video|other))?$' || die "包名不对：$p"
         if [ $cmd != del ] && [ -z "$T_CACHE" ]; then
-            pm path "$p" >/dev/null 2>&1 || die "手机里没装 $p"
+            pm path "${p%%=*}" >/dev/null 2>&1 || die "手机里没装 ${p%%=*}"
         fi
     done
     mkdir -p "$DIR" && touch "$DIR/apps" || die "不能创建 $DIR"
+    resizable reset
     [ $cmd != set ] || : > "$DIR/apps"
     for p; do
-        grep -vxF "$p" "$DIR/apps" > "$DIR/apps.tmp"
-        [ $cmd != del ] && echo "$p" >> "$DIR/apps.tmp"
+        t=${p#*=}
+        [ "$t" != "$p" ] || t=other
+        p=${p%%=*}
+        awk -v p="$p" '$1 != p' "$DIR/apps" > "$DIR/apps.tmp"
+        [ $cmd != del ] && echo "$p $t" >> "$DIR/apps.tmp"
         mv "$DIR/apps.tmp" "$DIR/apps"
     done
     apply
@@ -117,12 +135,22 @@ off)
     if grep -q "$MARK" "$F" 2>/dev/null; then
         [ -s "$DIR/original.json" ] && put "$DIR/original.json" || die "还原失败，可以在系统设置里清除 CarWith 的缓存"
     fi
+    [ ! -f "$DIR/apps" ] || resizable reset
     unblock || die "名单已还原，但没能取消拦截，请重启手机后再执行一次 off"
     # 只逐个删除本脚本创建的文件
     [ -n "$T_CACHE" ] || rm -f "$BOOT"
     for n in apps original.json new.json journal.tmp hosts run.sh; do rm -f "$DIR/$n"; done
     rmdir "$DIR" 2>/dev/null
     echo "已还原。" ;;
+diag)
+    # 只看车机那些屏幕，不含手机屏上的内容
+    echo "车机类型："
+    grep -o 'name="work_mode_[a-z_]*"' /data/data/$PKG/shared_prefs/cars_work_mode.xml 2>/dev/null
+    echo "屏幕："
+    dumpsys display | grep -E 'mBaseDisplayInfo=|mOverrideDisplayInfo=' | grep -v 'displayId 0' | cut -c1-420
+    echo "画面："
+    dumpsys activity activities | awk '/^Display #/ { on = ($2 != "#0") } on' |
+        grep -iE '^Display #|\* Hist|mBounds=|mAppBounds|requestedOrientation|SizeCompat|letterbox|resizeMode|AspectRatio' | cut -c1-300 | head -80 ;;
 status)
     [ -n "$T_CACHE" ] || dumpsys package $PKG | grep -m1 versionName
     [ -s "$F" ] && echo "名单缓存：有" || echo "名单缓存：没有"
