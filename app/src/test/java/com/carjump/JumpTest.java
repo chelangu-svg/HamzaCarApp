@@ -150,8 +150,9 @@ public class JumpTest {
     }
 
     @Test
-    public void onlyAsksForUpdatePermissions() throws Exception {
-        assertArrayEquals(new String[]{"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES"},
+    public void asksForNothingElse() throws Exception {
+        assertArrayEquals(new String[]{"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"},
                 app.getPackageManager().getPackageInfo(app.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions);
     }
 
@@ -262,6 +263,134 @@ public class JumpTest {
     static void idle(long ms) { shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
 
     void allowJump() { Settings.Global.putInt(app.getContentResolver(), CarWith.SWITCH_KEY, 2); }
+
+    /** 跳转一次，返回显示着按钮的服务。 */
+    FloatButton floatAfterJump() {
+        allowJump();
+        ShadowSettings.setCanDrawOverlays(true);
+        new Prefs(app).setDefaultPkg(AMAP);
+        parked = onCar();
+        idle(650);
+        assertNotNull(next(parked.get()));
+        Intent i = shadowOf((android.app.Application) app).getNextStartedService();
+        assertEquals(FloatButton.class.getName(), i.getComponent().getClassName());
+        FloatButton f = Robolectric.buildService(FloatButton.class, i).create().startCommand(0, 1).get();
+        assertNotNull(JumpLog.report(app, new Prefs(app)), f.button);
+        while (nextFrom(f) != null) { } // 清掉跳转本身的记录
+        return f;
+    }
+
+    ActivityController<CarActivity> parked;
+
+    Intent nextFrom(Context c) { return shadowOf((android.app.Application) app).getNextStartedActivity(); }
+
+    @Test
+    public void floatButtonSendsTargetBackToPhone() {
+        FloatButton f = floatAfterJump();
+        f.button.performClick();
+        Intent i = nextFrom(f);
+        assertEquals(AMAP, i.getComponent().getPackageName());
+        assertEquals("要用打开时的同一个入口", AMAP + ".Car", i.getComponent().getClassName());
+        assertEquals(0, i.getIntExtra("displayId", -1));
+        assertFalse(shadowOf(f).isStoppedBySelf());
+        idle(FloatButton.LINGER_MS + 100);
+        assertTrue(shadowOf(f).isStoppedBySelf());
+    }
+
+    @Test
+    public void floatButtonOpensListOnLongPressOrSecondTap() {
+        FloatButton f = floatAfterJump();
+        f.button.performLongClick();
+        Intent i = nextFrom(f);
+        assertEquals(CarActivity.class.getName(), i.getComponent().getClassName());
+        assertTrue(i.getBooleanExtra(AppListActivity.LIST_ONLY, false));
+        f = floatAfterJump();
+        f.button.performClick();
+        nextFrom(f);
+        f.button.performClick();
+        assertEquals(CarActivity.class.getName(), nextFrom(f).getComponent().getClassName());
+    }
+
+    @Test
+    public void listOnlyDoesNotJump() throws Exception {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        Activity a = Robolectric.buildActivity(CarActivity.class, new Intent(Launcher.UCAR_ACTION).putExtra(AppListActivity.LIST_ONLY, true),
+                android.app.ActivityOptions.makeBasic().setLaunchDisplayId(car).toBundle()).setup().get();
+        idle(3000);
+        assertNull(next(a));
+        assertTrue(loaded(a).getAdapter().getCount() > 0);
+    }
+
+    @Test
+    public void floatButtonCanBeDragged() {
+        FloatButton f = floatAfterJump();
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) f.button.getLayoutParams();
+        int x = lp.x, y = lp.y;
+        touch(f.button, MotionEvent.ACTION_DOWN, 30, 30);
+        touch(f.button, MotionEvent.ACTION_MOVE, 330, 130);
+        touch(f.button, MotionEvent.ACTION_UP, 330, 130);
+        lp = (WindowManager.LayoutParams) f.button.getLayoutParams();
+        assertEquals(x + 300, lp.x);
+        assertEquals(y + 100, lp.y);
+        assertNull("拖动不能当成点击", nextFrom(f));
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void floatButtonLooksRight() throws Exception {
+        View v = floatAfterJump().button;
+        int size = v.getLayoutParams().width;
+        v.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, size, size);
+        Bitmap b = Bitmap.createBitmap(size * 2, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(0xFFE8EAED);
+        v.draw(c);
+        c.translate(size, 0);
+        c.drawColor(0xFFE8EAED);
+        Paint dark = new Paint();
+        dark.setColor(0xFF202124);
+        c.drawRect(0, 0, size, size, dark);
+        v.draw(c);
+        try (OutputStream o = new FileOutputStream("build/shots/float.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+
+    void touch(View v, int action, float x, float y) {
+        MotionEvent e = MotionEvent.obtain(0, 10, action, x, y, 0);
+        v.dispatchTouchEvent(e);
+        idle(1);
+    }
+
+    @Test
+    public void staysBehindWithFloatButtonAndJumpsAgainNextTime() {
+        floatAfterJump();
+        idle(900);
+        CarActivity a = parked.get();
+        // 系统不让退后时要关闭自己，两种都不能挡在前面。
+        assertTrue(a.isFinishing() || shadowOf(a).isTaskMovedToBack());
+        if (a.isFinishing()) return;
+        parked.pause().stop();
+        assertFalse(a.isFinishing());
+        parked.restart().start().resume();
+        idle(650);
+        assertNotNull("再点开要重新跳转", next(a));
+    }
+
+    @Test
+    public void noFloatButtonWithoutPermissionOrWhenOff() {
+        allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        ShadowSettings.setCanDrawOverlays(false);
+        onCar();
+        idle(1600);
+        assertNull(shadowOf((android.app.Application) app).getNextStartedService());
+        ShadowSettings.setCanDrawOverlays(true);
+        new Prefs(app).setFloatButton(false);
+        onCar();
+        idle(1600);
+        assertNull(shadowOf((android.app.Application) app).getNextStartedService());
+    }
 
     @Test
     public void jumpsThenGetsOutOfTheWay() {

@@ -18,6 +18,11 @@ final class Prefs {
 
     void setAutoJump(boolean on) { sp.edit().putBoolean("auto", on).apply(); }
 
+    /** 跳转后在车机上显示返回按钮，默认开；没有悬浮窗权限时不生效。 */
+    boolean floatButton() { return sp.getBoolean("float", true); }
+
+    void setFloatButton(boolean on) { sp.edit().putBoolean("float", on).apply(); }
+
     Launcher.Mode mode(String pkg) {
         try {
             return Launcher.Mode.valueOf(sp.getString("mode:" + pkg, Launcher.Mode.AUTO.name()));

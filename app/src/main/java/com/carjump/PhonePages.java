@@ -1,5 +1,9 @@
 package com.carjump;
 
+import android.provider.Settings;
+import android.net.Uri;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -189,6 +193,23 @@ final class PhonePages {
         page.addView(hint, ui.size(-1, -2, 6, 14, 6, 0));
     }
 
+    private void overlayHelp() {
+        try {
+            a.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            appPermissions();
+        }
+    }
+
+    /** 小米的权限页；别的手机打开系统的应用信息页。 */
+    private void appPermissions() {
+        try {
+            a.startActivity(new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", a.getPackageName()));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName())));
+        }
+    }
+
     void switchHelp() {
         new AlertDialog.Builder(a).setTitle("打开跳转开关")
                 .setMessage("CarWith 默认不允许应用之间跳转。用数据线连接电脑，执行一次下面的命令，再重连 CarWith：\n\n"
@@ -237,6 +258,15 @@ final class PhonePages {
         });
         if (label != null) {
             ui.value(jump, "清除跳转应用", "清除", null, () -> { a.prefs.setDefaultPkg(null); refresh(); });
+        }
+
+        LinearLayout back = ui.section(page, "车机上的返回按钮");
+        ui.toggle(back, "悬浮返回按钮", "跳转后点它回车机主页，长按换应用，可以拖动", FloatButton.enabled(a, a.prefs), on -> {
+            a.prefs.setFloatButton(on);
+            if (on && !FloatButton.allowed(a)) overlayHelp();
+        });
+        if (CarWith.version(a) != null) {
+            ui.value(back, "后台弹出界面", "去允许", "小米手机要允许这一项，返回按钮才有反应", this::appPermissions);
         }
 
         LinearLayout compat = ui.section(page, "兼容");

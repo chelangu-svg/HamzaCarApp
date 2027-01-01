@@ -25,8 +25,11 @@ final class JumpLog {
         Point size = new Point();
         d.getRealSize(size);
         int dpi = a.getResources().getConfiguration().densityDpi;
-        String line = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT).format(new Date()) + " " + what
-                + " | 屏幕" + d.getDisplayId() + " " + size.x + "x" + size.y + " " + dpi + "dpi\n";
+        note(a, what + " | 屏幕" + d.getDisplayId() + " " + size.x + "x" + size.y + " " + dpi + "dpi");
+    }
+
+    static void note(Context a, String what) {
+        String line = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT).format(new Date()) + " " + what + "\n";
         String all = store(a).getString("log", "") + line;
         if (all.length() > MAX_CHARS) all = all.substring(all.indexOf('\n', all.length() - MAX_CHARS) + 1);
         store(a).edit().putString("log", all).apply();
@@ -37,6 +40,7 @@ final class JumpLog {
         String target = prefs.defaultPkg();
         return "HamzaCarApp " + BuildConfig.VERSION_NAME + "\nAndroid " + Build.VERSION.RELEASE + " " + Build.MODEL
                 + "\nCarWith " + CarWith.version(c) + "\n跳转开关 " + (CarWith.jumpAllowed(c) ? "已开启" : "未开启")
+                + "\n悬浮按钮 " + (!prefs.floatButton() ? "已关闭" : FloatButton.allowed(c) ? "已开启" : "没有悬浮窗权限")
                 + "\n跳转应用 " + target + (target == null ? "" : "（" + prefs.mode(target).label + "）")
                 + "\n\n" + (log.isEmpty() ? "还没有在车机上打开过" : log);
     }

@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +42,9 @@ public abstract class AppListActivity extends Activity {
     /** 跳转开关没开时，跳转后这么久还停在本页就换成列表。 */
     static final int JUMP_TIMEOUT_MS = 4000;
 
+    /** 悬浮按钮打开本页时带上：只显示列表，不跳转。 */
+    static final String LIST_ONLY = "listOnly";
+
     private enum Page { NONE, PHONE, CAR_LIST, JUMPING }
 
     final Handler main = new Handler(Looper.getMainLooper());
@@ -55,6 +59,8 @@ public abstract class AppListActivity extends Activity {
     PhonePages phone;
     private Page page = Page.NONE;
     private boolean jumped;
+    /** 跳转后退到最底层待命的页面。留着它，系统才允许本应用继续在车机屏上显示按钮、打开列表。 */
+    private static WeakReference<AppListActivity> parked = new WeakReference<>(null);
     private Bundle saved;
 
     @Override
@@ -77,13 +83,24 @@ public abstract class AppListActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (parked.get() == this) {
+            parked.clear();
+            if (Launcher.displayId(this) == Display.DEFAULT_DISPLAY) {
+                // 车机断开，系统把它挪到了手机屏。
+                finishAndRemoveTask();
+                return;
+            }
+            // 又在车机上点开了。
+            jumped = false;
+        }
         if (!onCar()) {
             jumped = false;
             show(Page.PHONE);
             return;
         }
+        FloatButton.hide(this);
         JumpLog.add(this, jumped ? "又回到前台" : "在车机上打开");
-        if (!jumped && prefs.autoJump() && targetLabel() != null && !looping()) {
+        if (!jumped && !getIntent().getBooleanExtra(LIST_ONLY, false) && prefs.autoJump() && targetLabel() != null && !looping()) {
             show(Page.JUMPING);
             shownAt = SystemClock.uptimeMillis();
             main.postDelayed(jump, SETTLE_MS);
@@ -122,14 +139,28 @@ public abstract class AppListActivity extends Activity {
     protected void onStop() {
         super.onStop();
         // 目标应用已经盖住本页。关掉自己，下次在车机上点开才会重新跳转。
-        if (jumped && !isChangingConfigurations() && !isFinishing()) finish();
+        if (jumped && parked.get() != this && !isChangingConfigurations() && !isFinishing()) finish();
     }
 
     private void leave() {
         main.removeCallbacks(leave);
         if (isFinishing()) return;
+        if (FloatButton.enabled(this, prefs)) {
+            parked = new WeakReference<>(this);
+            if (moveTaskToBack(true)) {
+                JumpLog.add(this, "退到后面");
+                return;
+            }
+            parked.clear();
+        }
         JumpLog.add(this, "关闭自己");
         finishAndRemoveTask();
+    }
+
+    static void finishParked() {
+        AppListActivity a = parked.get();
+        parked.clear();
+        if (a != null) a.finishAndRemoveTask();
     }
 
     private static boolean looping() {
@@ -174,7 +205,10 @@ public abstract class AppListActivity extends Activity {
         if (error != null) Toast.makeText(this, error, Toast.LENGTH_LONG).show();
         JumpLog.add(this, "打开 " + pkg + (error == null ? "" : " " + error));
         // 开关没开时跳转会被拦，留在原处，不能把自己关掉。
-        if (error == null && CarWith.jumpAllowed(this)) main.postDelayed(leave, LEAVE_MS);
+        if (error == null && CarWith.jumpAllowed(this)) {
+            main.postDelayed(leave, LEAVE_MS);
+            if (onCar() && FloatButton.enabled(this, prefs)) FloatButton.show(this, Launcher.last);
+        }
         jumped = error == null && page == Page.JUMPING;
         return error == null;
     }

@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- 只用于车机上的悬浮返回按钮。前台服务保证按钮显示期间不被系统清掉。 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -50,6 +55,15 @@
                 <category android:name="com.ucar.intent.category.UCAR" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".FloatButton"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a back-to-home button on the car display" />
+        </service>
 
         <!-- 接收系统安装程序的结果。 -->
         <receiver android:name=".Updater$Result" android:exported="false" />

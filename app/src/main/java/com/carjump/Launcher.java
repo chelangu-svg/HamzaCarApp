@@ -25,6 +25,9 @@ final class Launcher {
         Mode(String label) { this.label = label; }
     }
 
+    /** 最近一次成功打开目标应用用的 Intent，悬浮按钮靠它把应用移回手机屏。 */
+    static Intent last;
+
     private Launcher() { }
 
     static int displayId(Activity a) {
@@ -44,6 +47,7 @@ final class Launcher {
         if (i == null) return "这个应用没有可以打开的界面";
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
+        last = new Intent(i);
         try {
             if (onCar && mode != Mode.COMPAT) {
                 try {
