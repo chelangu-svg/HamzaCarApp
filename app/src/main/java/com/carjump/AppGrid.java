@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** 可搜索的应用宫格。 */
@@ -37,11 +38,11 @@ final class AppGrid extends BaseAdapter {
     final EditText search;
     final GridView grid;
     private final Ui ui;
-    private final String chosen;
+    private final Set<String> chosen;
     private final List<App> all = new ArrayList<>();
     private final List<App> shown = new ArrayList<>();
 
-    AppGrid(Ui ui, String chosen, Consumer<App> onClick) {
+    AppGrid(Ui ui, Set<String> chosen, Consumer<App> onClick) {
         this.ui = ui;
         this.chosen = chosen;
 
@@ -120,7 +121,7 @@ final class AppGrid extends BaseAdapter {
             cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
         App app = shown.get(i);
-        boolean on = app.pkg.equals(chosen);
+        boolean on = chosen.contains(app.pkg);
         ((ImageView) cell.getChildAt(0)).setImageDrawable(app.icon);
         TextView t = (TextView) cell.getChildAt(1);
         t.setText(app.label);

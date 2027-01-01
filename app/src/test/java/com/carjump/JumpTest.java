@@ -24,7 +24,7 @@ import java.io.*;
 import java.time.Duration;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {29, 34, 36}, qualifiers = "w960dp-h480dp-land-xhdpi")
+@Config(sdk = {33, 34, 36}, qualifiers = "w960dp-h480dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class JumpTest {
     static final String MAPS = "com.google.android.apps.maps", AMAP = "com.autonavi.minimap";
@@ -639,6 +639,78 @@ public class JumpTest {
         assertEquals(0, a.phone.tab);
     }
 
+    /** 点选应用、保存，等后台脚本跑完，返回弹窗里的报错，没有报错时为 null。 */
+    static String saveRoot(PhoneActivity a, String... pkgs) throws Exception {
+        org.robolectric.shadows.ShadowDialog.reset();
+        a.phone.open(4);
+        idle(600);
+        for (String p : pkgs) click(a, p);
+        java.util.ArrayList<View> found = new java.util.ArrayList<>();
+        a.getWindow().getDecorView().findViewsWithText(found, "保存", View.FIND_VIEWS_WITH_TEXT);
+        android.widget.TextView save = null;
+        for (View v : found) if ("保存".contentEquals(((android.widget.TextView) v).getText())) save = (android.widget.TextView) v;
+        save.performClick();
+        assertFalse("保存时不能重复点", save.isEnabled());
+        android.app.AlertDialog d = null;
+        for (int i = 0; i < 200 && save.isAttachedToWindow() && d == null; i++) {
+            Thread.sleep(25);
+            idle(20);
+            d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        }
+        return d == null ? null : shadowOf(d).getMessage().toString();
+    }
+
+    /** 用真正的脚本，只把 CarWith 的缓存换成临时目录。 */
+    @Test
+    public void rootListIsWrittenAndRestored() throws Exception {
+        java.util.List<String> su = RootList.su;
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("carwith"), cache = dir.resolve("c");
+        java.nio.file.Files.createDirectory(cache);
+        String key = "4a4703f7413fb79316824c1c93f7b585";
+        String original = "{\"code\":\"200\",\"data\":{\"appWhiteList\":[{\"packageName\":\"com.example.old\"}]}}";
+        java.nio.file.Path list = cache.resolve(key + ".0");
+        java.nio.file.Files.write(cache.resolve("journal"), ("libcore.io.DiskLruCache\n1\n1\n1\n\nCLEAN " + key + " 9\n").getBytes());
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        try {
+            RootList.su = java.util.Arrays.asList("env", "T_CACHE=" + cache, "T_DIR=" + dir.resolve("d"), "sh", "-c");
+            String error = saveRoot(a, MAPS);
+            assertTrue(error, error.startsWith("没找到 CarWith 的名单缓存"));
+            assertTrue("失败时不能记成已加入", new Prefs(app).rootApps().isEmpty());
+
+            java.nio.file.Files.write(list, original.getBytes());
+            a.onBackPressed();
+            assertNull(saveRoot(a, MAPS));
+            assertEquals(java.util.Collections.singleton(MAPS), new Prefs(app).rootApps());
+            String now = new String(java.nio.file.Files.readAllBytes(list));
+            org.json.JSONArray apps = new org.json.JSONObject(now).getJSONObject("data").getJSONArray("appWhiteList");
+            assertEquals(2, apps.length());
+            assertEquals(MAPS, apps.getJSONObject(0).getString("packageName"));
+            assertTrue(new String(java.nio.file.Files.readAllBytes(cache.resolve("journal"))).contains("CLEAN " + key + " " + now.length() + "\n"));
+
+            assertNull("再点一次是取消", saveRoot(a, MAPS));
+            assertTrue(new Prefs(app).rootApps().isEmpty());
+            assertEquals(original, new String(java.nio.file.Files.readAllBytes(list)));
+        } finally {
+            RootList.su = su;
+        }
+    }
+
+    @Test
+    public void explainsWhenThereIsNoRoot() throws Exception {
+        java.util.List<String> su = RootList.su;
+        PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
+        try {
+            RootList.su = java.util.Arrays.asList("/no/such/su", "-c");
+            assertTrue(saveRoot(a, MAPS).contains("没有 Root"));
+            a.onBackPressed();
+            RootList.su = java.util.Arrays.asList("sh", "-c", "echo Permission denied; exit 1");
+            assertTrue(saveRoot(a, MAPS).contains("没有拿到 Root 权限"));
+            assertTrue(new Prefs(app).rootApps().isEmpty());
+        } finally {
+            RootList.su = su;
+        }
+    }
+
     @Test
     public void swipingChangesPage() {
         PhoneActivity a = Robolectric.setupActivity(PhoneActivity.class);
@@ -683,6 +755,13 @@ public class JumpTest {
             idle(600);
             if (i == 3) loaded(a);
             shoot(a, "phone-" + names[i] + suffix);
+            if (i == 3) {
+                a.phone.open(4);
+                idle(600);
+                click(a, MAPS);
+                idle(100);
+                shoot(a, "phone-root" + suffix);
+            }
             if (i == 2) {
                 View page = pager(a).getChildAt(2);
                 page.scrollTo(0, 150);

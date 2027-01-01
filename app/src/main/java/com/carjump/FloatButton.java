@@ -112,8 +112,7 @@ public final class FloatButton extends Service {
     private void add() {
         Display d = displays.getDisplay(display);
         if (d == null) throw new IllegalStateException("找不到车机屏");
-        Context c = createDisplayContext(d);
-        if (Build.VERSION.SDK_INT >= 30) c = c.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
+        Context c = createDisplayContext(d).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
         wm = c.getSystemService(WindowManager.class);
         screen = new Point();
         d.getRealSize(screen);

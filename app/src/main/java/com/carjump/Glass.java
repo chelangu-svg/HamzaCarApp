@@ -19,12 +19,10 @@ import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 
-import androidx.annotation.RequiresApi;
 
 /** 液态玻璃：背景光斑、玻璃片、悬浮在内容上的透镜。 */
 final class Glass {
@@ -136,7 +134,7 @@ final class Glass {
         }
     }
 
-    /** 悬浮玻璃：实时透出 {@code behind}，Android 12 起模糊，13 起边缘像透镜一样折射。更旧的系统用接近不透明的玻璃片。 */
+    /** 悬浮玻璃：实时透出 {@code behind}，先模糊，边缘再像透镜一样折射。没有硬件加速时用接近不透明的玻璃片。 */
     static final class Lens extends FrameLayout {
         private static final float BLUR_DP = 7, EDGE_DP = 20, POWER_DP = 26;
         /** 靠近边缘处把背后的画面向内弯，带一点色散。 */
@@ -164,7 +162,7 @@ final class Glass {
         private final Backdrop backdrop;
         private final View behind;
         private final boolean dark;
-        private final Object node = Build.VERSION.SDK_INT >= 31 ? new RenderNode("glass") : null;
+        private final RenderNode node = new RenderNode("glass");
         private Pane pane;
         private boolean live;
 
@@ -189,16 +187,14 @@ final class Glass {
         protected void onSizeChanged(int w, int h, int oldW, int oldH) {
             super.onSizeChanged(w, h, oldW, oldH);
             pane = null;
-            if (Build.VERSION.SDK_INT >= 31 && w > 0 && h > 0) {
-                ((RenderNode) node).setPosition(0, 0, w, h);
-                ((RenderNode) node).setRenderEffect(effect(w, h));
+            if (w > 0 && h > 0) {
+                node.setPosition(0, 0, w, h);
+                node.setRenderEffect(effect(w, h));
             }
         }
 
-        @RequiresApi(31)
         private RenderEffect effect(float w, float h) {
             RenderEffect blur = RenderEffect.createBlurEffect(BLUR_DP * density, BLUR_DP * density, Shader.TileMode.CLAMP);
-            if (Build.VERSION.SDK_INT < 33) return blur;
             RuntimeShader lens;
             try {
                 lens = new RuntimeShader(SHADER);
@@ -213,10 +209,9 @@ final class Glass {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            boolean seeThrough = Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated();
+            boolean seeThrough = canvas.isHardwareAccelerated();
             if (seeThrough) {
-                RenderNode n = (RenderNode) node;
-                Canvas into = n.beginRecording();
+                Canvas into = node.beginRecording();
                 try {
                     View root = (View) getParent();
                     into.translate(-getLeft(), -getTop());
@@ -225,9 +220,9 @@ final class Glass {
                     into.translate(behind.getLeft() - behind.getScrollX(), behind.getTop() - behind.getScrollY());
                     behind.draw(into);
                 } finally {
-                    n.endRecording();
+                    node.endRecording();
                 }
-                canvas.drawRenderNode(n);
+                canvas.drawRenderNode(node);
             }
             if (pane == null || live != seeThrough) {
                 live = seeThrough;

@@ -3,6 +3,11 @@ package com.carjump;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 final class Prefs {
     private final SharedPreferences sp;
 
@@ -32,4 +37,9 @@ final class Prefs {
     }
 
     void setMode(String pkg, Launcher.Mode m) { sp.edit().putString("mode:" + pkg, m.name()).apply(); }
+
+    /** 已用 root 加进 CarWith 名单的应用。 */
+    Set<String> rootApps() { return sp.getStringSet("root", Collections.emptySet()); }
+
+    void setRootApps(Collection<String> pkgs) { sp.edit().putStringSet("root", new HashSet<>(pkgs)).apply(); }
 }

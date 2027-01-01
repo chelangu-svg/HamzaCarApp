@@ -12,11 +12,11 @@ android {
     defaultConfig {
         // 伪装成 CarWith 白名单里的“宝宝巴士故事”。改了包名就不会出现在车机上。
         applicationId 'com.sinyee.babybus.story'
-        minSdk 29
+        minSdk 33
         targetSdk 34
         // CarWith 会校验最低版本号，这里取一个足够大的值。
-        versionCode 100000006
-        versionName '1.7'
+        versionCode 100000007
+        versionName '1.8'
         buildConfigField 'String', 'REPO', '"chelangu-svg/HamzaCarApp"'
     }
 

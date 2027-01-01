@@ -210,8 +210,7 @@ final class Updater {
     /** 包名、签名必须与当前应用一致，版本不能更旧。没问题返回 null。 */
     static String verify(Context c, File apk) throws PackageManager.NameNotFoundException {
         PackageManager pm = c.getPackageManager();
-        // Android 10 读安装包时，只有带上旧的 GET_SIGNATURES 才会解析签名。
-        int flags = PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES;
+        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
         PackageInfo mine = pm.getPackageInfo(c.getPackageName(), flags);
         PackageInfo theirs = pm.getPackageArchiveInfo(apk.getPath(), flags);
         if (theirs == null) return "下载的文件不完整，请重试";
@@ -254,8 +253,7 @@ final class Updater {
                     s.fsync(out);
                 }
                 // 系统要往这个 Intent 里填结果，所以必须可变；目标是写死的本应用接收器。
-                int flags = PendingIntent.FLAG_UPDATE_CURRENT
-                        | (android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
                 s.commit(PendingIntent.getBroadcast(a, id, new Intent(a, Result.class), flags).getIntentSender());
             }
             post(() -> { busy = false; set("在系统界面确认安装", "安装"); });

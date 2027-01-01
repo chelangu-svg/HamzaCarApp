@@ -56,6 +56,12 @@ adb shell settings delete global ucar_ae_projection_debug_mode
 
 点按钮时，当前应用会移回手机屏继续运行，车机上露出 CarWith 主页。
 
+## 有 Root 的手机
+
+在“设置 → 加到车机主页”里选应用，点保存并允许 Root，再重连 CarWith。选中的应用会直接出现在车机上，不用跳转，也不需要 Xposed 或 LSPosed。
+
+它修改的是 CarWith 缓存在手机里的应用名单，并拦住名单的更新地址，不改 CarWith 安装包和系统分区。取消全部应用并保存就会还原，卸载本应用前请先还原。这个功能按 CarWith 4.0.3 编写，还没有实车验证。
+
 ## 界面预览
 
 <div align="center">
@@ -70,7 +76,7 @@ adb shell settings delete global ucar_ae_projection_debug_mode
 
 ## 使用条件
 
-- **手机**：Android 10 及以上，带 CarWith 的小米手机。
+- **手机**：Android 13 及以上（HyperOS），带 CarWith 的小米手机。
 - **不能和“宝宝巴士故事”同时安装**：CarWith 只显示它支持的应用，所以本应用使用了相同的包名 `com.sinyee.babybus.story`。
 
 > [!NOTE]

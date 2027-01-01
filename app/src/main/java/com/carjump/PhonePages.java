@@ -19,17 +19,23 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Collections;
+import java.util.Set;
+import java.util.TreeSet;
+
 /** 手机上的三页：首页、设置、关于，加一个选应用的子页。 */
 final class PhonePages {
     private static final String[] TABS = {"首页", "设置", "关于"};
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_settings, R.drawable.ic_info};
-    private static final int PICKER = 3;
+    private static final int PICKER = 3, ROOT = 4;
 
     private final AppListActivity a;
     private final Ui ui;
     private final Updater updater;
     int tab;
     private boolean picking;
+    /** 打开的子页，{@link #PICKER} 或 {@link #ROOT}。 */
+    private int sub;
     private Pager pager;
     /** 选应用时为 null，返回后重建。 */
     private GlassNav nav;
@@ -50,8 +56,9 @@ final class PhonePages {
 
     void open(int which) {
         boolean wasPicking = picking;
-        picking = which == PICKER;
-        if (!picking) tab = which;
+        picking = which >= PICKER;
+        if (picking) sub = which;
+        else tab = which;
         if (picking || wasPicking || nav == null) refresh();
         else pager.go(tab, true);
     }
@@ -62,7 +69,7 @@ final class PhonePages {
     void refresh() {
         if (picking) {
             nav = null;
-            View v = picker();
+            View v = sub == ROOT ? rootPicker() : picker();
             a.setContentView(v);
             appear(v, 0.25f);
             return;
@@ -225,7 +232,7 @@ final class PhonePages {
 
     // ---------------------------------------------------------------- 选应用
 
-    private LinearLayout picker() {
+    private LinearLayout subPage(String title) {
         LinearLayout root = ui.column();
         AppListActivity.insets(root);
         TextView back = ui.text("‹ 返回", 16, ui.primary, false);
@@ -233,8 +240,13 @@ final class PhonePages {
         back.setPadding(ui.dp(4), 0, ui.dp(24), 0);
         back.setOnClickListener(v -> back());
         root.addView(back, ui.size(-2, ui.dp(48), 18, 6, 0, 0));
-        root.addView(ui.text("选择应用", 30, ui.text, true), ui.size(-2, -2, 22, 0, 0, 14));
-        AppGrid apps = new AppGrid(ui, a.prefs.defaultPkg(), app -> {
+        root.addView(ui.text(title, 30, ui.text, true), ui.size(-2, -2, 22, 0, 0, 14));
+        return root;
+    }
+
+    private LinearLayout picker() {
+        LinearLayout root = subPage("选择应用");
+        AppGrid apps = new AppGrid(ui, Collections.singleton(a.prefs.defaultPkg()), app -> {
             a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             a.prefs.setDefaultPkg(app.pkg);
             back();
@@ -242,6 +254,42 @@ final class PhonePages {
         root.addView(apps.search, ui.size(-1, ui.dp(52), 18, 0, 18, 4));
         root.addView(apps.grid, new LinearLayout.LayoutParams(-1, 0, 1));
         a.load(apps);
+        return root;
+    }
+
+    /** 多选：直接加进 CarWith 名单的应用。 */
+    private LinearLayout rootPicker() {
+        LinearLayout root = subPage("加到车机主页");
+        root.addView(ui.text("选好后点保存。CarWith 会重启，请停车时操作。卸载本应用前，先在这里取消全部应用并保存。", 13, ui.muted, false),
+                ui.size(-1, -2, 22, 0, 22, 14));
+        Set<String> chosen = new TreeSet<>(a.prefs.rootApps());
+        AppGrid[] apps = new AppGrid[1];
+        apps[0] = new AppGrid(ui, chosen, app -> {
+            if (!chosen.remove(app.pkg)) chosen.add(app.pkg);
+            apps[0].notifyDataSetChanged();
+        });
+        root.addView(apps[0].search, ui.size(-1, ui.dp(52), 18, 0, 18, 4));
+        root.addView(apps[0].grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView[] save = new TextView[1];
+        save[0] = ui.button("保存", false, () -> {
+            a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+            save[0].setEnabled(false);
+            save[0].setText("正在保存…");
+            a.saveRootApps(chosen, error -> {
+                boolean here = root.isAttachedToWindow();
+                if (error == null) {
+                    Toast.makeText(a, chosen.isEmpty() ? "已还原，重连 CarWith 后生效" : "已保存，重连 CarWith 后生效", Toast.LENGTH_LONG).show();
+                    if (here) back();
+                    else if (!picking) fill(1);
+                    return;
+                }
+                save[0].setEnabled(true);
+                save[0].setText("保存");
+                new AlertDialog.Builder(a).setTitle("没有保存成功").setMessage(error).setPositiveButton("知道了", null).show();
+            });
+        });
+        root.addView(save[0], ui.size(-1, ui.dp(54), 18, 8, 18, 14));
+        a.load(apps[0]);
         return root;
     }
 
@@ -268,6 +316,10 @@ final class PhonePages {
         if (CarWith.version(a) != null) {
             ui.value(back, "后台弹出界面", "去允许", "小米手机要允许这一项，返回按钮才有反应", this::appPermissions);
         }
+
+        LinearLayout su = ui.section(page, "需要 Root");
+        int added = a.prefs.rootApps().size();
+        ui.value(su, "加到车机主页", added == 0 ? "选择应用" : added + " 个应用", "直接显示在 CarWith 里，点开不用跳转。手机没有 Root 就不用管", () -> open(ROOT));
 
         LinearLayout compat = ui.section(page, "兼容");
         if (label != null) {
