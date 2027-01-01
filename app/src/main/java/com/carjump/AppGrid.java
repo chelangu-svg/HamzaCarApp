@@ -37,14 +37,12 @@ final class AppGrid extends BaseAdapter {
     final EditText search;
     final GridView grid;
     private final Ui ui;
-    private final boolean big;
     private final String chosen;
     private final List<App> all = new ArrayList<>();
     private final List<App> shown = new ArrayList<>();
 
-    AppGrid(Ui ui, boolean big, String chosen, Consumer<App> onClick) {
+    AppGrid(Ui ui, String chosen, Consumer<App> onClick) {
         this.ui = ui;
-        this.big = big;
         this.chosen = chosen;
 
         search = new EditText(ui.a);
@@ -63,7 +61,7 @@ final class AppGrid extends BaseAdapter {
 
         grid = new GridView(ui.a);
         grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(ui.dp(big ? 108 : 80));
+        grid.setColumnWidth(ui.dp(80));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setVerticalSpacing(ui.dp(4));
         grid.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(20));
@@ -111,12 +109,12 @@ final class AppGrid extends BaseAdapter {
     public View getView(int i, View old, ViewGroup parent) {
         LinearLayout cell = (LinearLayout) old;
         if (cell == null) {
-            int icon = ui.dp(big ? 64 : 54);
+            int icon = ui.dp(54);
             cell = ui.column();
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
             cell.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(10));
             cell.addView(new ImageView(ui.a), new LinearLayout.LayoutParams(icon, icon));
-            TextView t = Ui.oneLine(ui.text("", big ? 16 : 13, ui.text, false));
+            TextView t = Ui.oneLine(ui.text("", 13, ui.text, false));
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, ui.dp(8), 0, 0);
             cell.addView(t, new LinearLayout.LayoutParams(-1, -2));

@@ -9,8 +9,11 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -23,8 +26,23 @@ final class Ui {
     final boolean dark;
     final int button, surface, variant, text, muted, primary, onPrimary, soft, divider, ok, warn;
 
-    Ui(Activity a) {
+    /** 一个 dp 合多少像素。 */
+    final float density;
+    private final float fontScale;
+
+    /**
+     * 车机屏的 DPI 常常和实际大小对不上，按 dp 排版会小得看不清。
+     * 所以车机页按屏幕短边换算：短边固定当作 {@link #CAR_SHORT_SIDE} dp，占屏比例就不随 DPI 变。
+     */
+    static final float CAR_SHORT_SIDE = 360;
+
+    static float carDensity(int width, int height) { return Math.min(width, height) / CAR_SHORT_SIDE; }
+
+    Ui(Activity a, boolean car) {
         this.a = a;
+        DisplayMetrics m = a.getResources().getDisplayMetrics();
+        density = car ? carDensity(m.widthPixels, m.heightPixels) : m.density;
+        fontScale = car ? density : m.scaledDensity;
         dark = !a.getResources().getBoolean(R.bool.light);
         button = a.getColor(R.color.button);
         surface = a.getColor(R.color.surface);
@@ -39,7 +57,7 @@ final class Ui {
         warn = a.getColor(R.color.warn);
     }
 
-    int dp(float v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
+    int dp(float v) { return Math.round(v * density); }
 
     LinearLayout column() {
         LinearLayout l = new LinearLayout(a);
@@ -56,7 +74,7 @@ final class Ui {
     TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s);
-        t.setTextSize(sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp * fontScale);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return t;
@@ -144,6 +162,29 @@ final class Ui {
         s.setOnCheckedChangeListener((b, v) -> onChange.accept(v));
         r.addView(s, size(-2, dp(48), 12, 0, 0, 0));
         r.setOnClickListener(x -> s.toggle());
+    }
+
+    /** 车机上的大按钮：图标在上，文字在下，铺满分到的区域。 */
+    View tile(Drawable image, String label, boolean main, Runnable onClick) {
+        LinearLayout t = column();
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(image);
+        t.addView(icon, new LinearLayout.LayoutParams(dp(104), dp(104)));
+        TextView words = oneLine(text(label, 28, main ? onPrimary : text, true));
+        t.addView(words, size(-2, -2, 0, 20, 0, 0));
+        t.setBackground(ripple(round(main ? button : dark ? 0xFF24425F : 0xFFFFFFFF, 32), 32));
+        t.setContentDescription(label);
+        t.setOnClickListener(v -> onClick.run());
+        return t;
+    }
+
+    /** 两个大按钮平分宽度（横屏）或高度（竖屏）。 */
+    LinearLayout.LayoutParams half(boolean wide, int gap) {
+        LinearLayout.LayoutParams p = wide ? new LinearLayout.LayoutParams(0, -1, 1) : new LinearLayout.LayoutParams(-1, 0, 1);
+        p.setMargins(wide ? dp(gap) : 0, wide ? 0 : dp(gap), 0, 0);
+        return p;
     }
 
     TextView button(String label, boolean quiet, Runnable onClick) {

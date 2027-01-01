@@ -13,7 +13,7 @@ final class Prefs {
 
     void setDefaultPkg(String pkg) { sp.edit().putString("default", pkg).apply(); }
 
-    /** 车机上点开后直接跳转，默认开。关掉则先显示应用列表。 */
+    /** 车机上点开后直接跳转，默认开。关掉则先显示按钮页。 */
     boolean autoJump() { return sp.getBoolean("auto", true); }
 
     void setAutoJump(boolean on) { sp.edit().putBoolean("auto", on).apply(); }

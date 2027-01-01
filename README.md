@@ -24,8 +24,8 @@
 | | |
 |---|---|
 | **直接跳转** | 在车机上点开就进入选好的应用，不用等待 |
-| **悬浮返回按钮** | 跳转后点它回车机主页，长按换应用，可以拖动 |
-| **应用列表** | 关掉直接跳转后，在车机上从全部应用里挑 |
+| **悬浮返回按钮** | 跳转后点它回车机主页，可以拖动 |
+| **两个大按钮** | 车机页面只有“打开应用”和“返回主页”，其余都在手机上设置 |
 | **液态玻璃** | 悬浮菜单实时透出背后的内容，边缘带折射，浅色深色都有 |
 | **兼容启动** | 应用跑回手机屏时，可以换启动方式 |
 | **应用内更新** | 下载新版本并核对签名，再交给系统安装 |
@@ -62,6 +62,10 @@ adb shell settings delete global ucar_ae_projection_debug_mode
 <img src="docs/media/phone-home.png" alt="首页" width="180"> <img src="docs/media/phone-settings.png" alt="设置" width="180"> <img src="docs/media/phone-about.png" alt="关于" width="180"> <img src="docs/media/phone-dark.png" alt="深色模式" width="180">
 
 <sub>首页 · 设置 · 关于 · 深色模式</sub>
+
+<img src="docs/media/car.png" alt="车机页面" width="560">
+
+<sub>车机页面：只有两个大按钮</sub>
 </div>
 
 ## 使用条件

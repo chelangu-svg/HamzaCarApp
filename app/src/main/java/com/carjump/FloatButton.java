@@ -31,11 +31,11 @@ import android.widget.ImageView;
  * 跳转后留在车机屏上的圆形按钮。
  *
  * CarWith 的主页不对外开放，不能直接打开。所以点按钮时把目标应用移回手机屏，
- * 车机屏上就露出它下面的 CarWith 主页。长按打开本应用的列表，换一个应用。
+ * 车机屏上就露出它下面的 CarWith 主页。长按打开本应用的按钮页。
  */
 public final class FloatButton extends Service {
     private static final String CHANNEL = "float", DISPLAY = "display", TARGET = "target";
-    /** 回主页后按钮再留一会儿，主页没露出来时还能再点一次打开列表。 */
+    /** 回主页后按钮再留一会儿，主页没露出来时还能再点一次打开按钮页。 */
     static final int LINGER_MS = 6000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -117,8 +117,8 @@ public final class FloatButton extends Service {
         wm = c.getSystemService(WindowManager.class);
         screen = new Point();
         d.getRealSize(screen);
-        float dp = c.getResources().getDisplayMetrics().density;
-        int size = Math.round(54 * dp), pad = Math.round(14 * dp);
+        float dp = Ui.carDensity(screen.x, screen.y); // 和车机页一样按屏幕大小算
+        int size = Math.round(60 * dp), pad = Math.round(15 * dp);
 
         ImageView v = new ImageView(c);
         v.setImageResource(R.drawable.ic_home);
@@ -131,7 +131,7 @@ public final class FloatButton extends Service {
         circle.setStroke(Math.max(1, Math.round(1.2f * dp)), 0x80FFFFFF);
         v.setBackground(circle);
         v.setOnClickListener(x -> home());
-        v.setOnLongClickListener(x -> { list(); return true; });
+        v.setOnLongClickListener(x -> { openPage(); return true; });
         v.setOnTouchListener(new Drag(ViewConfiguration.get(c).getScaledTouchSlop()));
 
         lp = new WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -152,15 +152,12 @@ public final class FloatButton extends Service {
 
     void home() {
         if (wentHome || target == null) {
-            list();
+            openPage();
             return;
         }
         wentHome = true;
         try {
-            // 同一个应用换到手机屏打开，系统会把它的任务整个移过去。
-            Intent i = new Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            if (i.hasExtra("displayId")) i.putExtra("displayId", Display.DEFAULT_DISPLAY);
-            startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
+            Launcher.moveToPhone(this, target);
             JumpLog.note(this, "点返回，目标应用移回手机");
         } catch (RuntimeException e) {
             JumpLog.note(this, "返回失败 " + e);
@@ -169,17 +166,18 @@ public final class FloatButton extends Service {
         main.postDelayed(stop, LINGER_MS);
     }
 
-    void list() {
+    void openPage() {
         try {
             startActivity(new Intent(Launcher.UCAR_ACTION).setClass(this, CarActivity.class)
                             .addCategory(Launcher.UCAR_CATEGORY).putExtra("isUcarMode", true)
-                            .putExtra(AppListActivity.LIST_ONLY, true)
+                            .putExtra(AppListActivity.NO_JUMP, true)
+                            .putExtra(AppListActivity.BELOW, wentHome ? null : target)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
                     ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
-            JumpLog.note(this, "从悬浮按钮打开列表");
+            JumpLog.note(this, "从悬浮按钮打开按钮页");
             stopSelf();
         } catch (RuntimeException e) {
-            JumpLog.note(this, "打开列表失败 " + e);
+            JumpLog.note(this, "打开按钮页失败 " + e);
         }
     }
 

@@ -136,6 +136,13 @@ public class JumpTest {
         fail(pkg + " not listed");
     }
 
+    /** 车机页上的大按钮，没有时为 null。 */
+    static View tile(Activity a, String label) {
+        java.util.ArrayList<View> found = new java.util.ArrayList<>();
+        a.getWindow().getDecorView().findViewsWithText(found, label, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
     ShadowActivity.IntentForResult next(Activity a) { return shadowOf(a).getNextStartedActivityForResult(); }
 
     static int launchDisplay(ShadowActivity.IntentForResult r) {
@@ -163,10 +170,10 @@ public class JumpTest {
         ActivityController<CarActivity> c = onCar();
         idle(5000);
         assertNull(next(c.get()));
-        click(c.get(), MAPS);
+        tile(c.get(), "打开谷歌地图").performClick();
         assertNotNull(next(c.get()));
         c.pause().stop();
-        assertFalse("手动点开的，按返回要能回到列表", c.get().isFinishing());
+        assertFalse("手动点开的，按返回要能回到按钮页", c.get().isFinishing());
     }
 
     @Test
@@ -216,9 +223,11 @@ public class JumpTest {
 
     @Test
     public void clickOpensAppOnCarDisplay() throws Exception {
+        new Prefs(app).setDefaultPkg(MAPS);
+        new Prefs(app).setAutoJump(false);
         Activity a = onCar().get();
         assertEquals(car, Launcher.displayId(a));
-        click(a, MAPS);
+        tile(a, "打开谷歌地图").performClick();
         ShadowActivity.IntentForResult r = next(a);
         assertEquals(MAPS, r.intent.getComponent().getPackageName());
         assertEquals(car, launchDisplay(r));
@@ -227,8 +236,10 @@ public class JumpTest {
 
     @Test
     public void usesCarVersionOnCarOnly() throws Exception {
+        new Prefs(app).setDefaultPkg(AMAP);
+        new Prefs(app).setAutoJump(false);
         Activity a = onCar().get();
-        click(a, AMAP);
+        tile(a, "打开高德地图").performClick();
         assertEquals(AMAP + ".Car", next(a).intent.getComponent().getClassName());
         Activity p = Robolectric.setupActivity(PhoneActivity.class);
         assertNull(Launcher.launch(p, AMAP, Launcher.Mode.AUTO));
@@ -298,12 +309,12 @@ public class JumpTest {
     }
 
     @Test
-    public void floatButtonOpensListOnLongPressOrSecondTap() {
+    public void floatButtonOpensPageOnLongPressOrSecondTap() {
         FloatButton f = floatAfterJump();
         f.button.performLongClick();
         Intent i = nextFrom(f);
         assertEquals(CarActivity.class.getName(), i.getComponent().getClassName());
-        assertTrue(i.getBooleanExtra(AppListActivity.LIST_ONLY, false));
+        assertTrue(i.getBooleanExtra(AppListActivity.NO_JUMP, false));
         f = floatAfterJump();
         f.button.performClick();
         nextFrom(f);
@@ -311,15 +322,53 @@ public class JumpTest {
         assertEquals(CarActivity.class.getName(), nextFrom(f).getComponent().getClassName());
     }
 
+    /** 同样的像素尺寸，DPI 差很多，按钮占屏比例也要一样大。 */
     @Test
-    public void listOnlyDoesNotJump() throws Exception {
+    public void carPageIsBigAtAnyDpi() {
+        new Prefs(app).setDefaultPkg(MAPS);
+        new Prefs(app).setAutoJump(false);
+        for (String q : new String[]{"w960dp-h480dp-land-xhdpi", "w1920dp-h960dp-land-mdpi", "w1280dp-h480dp-land-hdpi", "w480dp-h800dp-port-xhdpi"}) {
+            car = ShadowDisplayManager.addDisplay(q);
+            Activity a = onCar().get();
+            idle(100);
+            View root = a.getWindow().getDecorView();
+            int shortSide = Math.min(root.getWidth(), root.getHeight());
+            ViewGroup t = (ViewGroup) tile(a, "打开谷歌地图");
+            assertTrue(q + " 图标太小", t.getChildAt(0).getHeight() >= shortSide * 0.22f);
+            assertTrue(q + " 字太小", ((TextView) t.getChildAt(1)).getTextSize() >= shortSide * 0.07f);
+            View home = tile(a, "返回主页");
+            assertTrue(q + " 按钮太小", Math.min(home.getHeight(), home.getWidth()) >= shortSide * 0.35f);
+            assertTrue(q + " 超出屏幕", t.getChildAt(1).getBottom() <= t.getHeight() && t.getChildAt(0).getTop() >= 0);
+        }
+    }
+
+    @Test
+    public void homeTileLeavesAndMovesCoveredAppAway() {
+        new Prefs(app).setDefaultPkg(MAPS);
+        new Prefs(app).setAutoJump(false);
+        Activity a = onCar().get();
+        tile(a, "返回主页").performClick();
+        assertTrue(a.isFinishing());
+        assertNull("下面没压着应用，不用移", next(a));
+
+        Intent maps = app.getPackageManager().getLaunchIntentForPackage(MAPS);
+        a = Robolectric.buildActivity(CarActivity.class, new Intent(Launcher.UCAR_ACTION).putExtra(AppListActivity.NO_JUMP, true)
+                .putExtra(AppListActivity.BELOW, maps), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(car).toBundle()).setup().get();
+        tile(a, "返回主页").performClick();
+        ShadowActivity.IntentForResult r = next(a);
+        assertEquals(MAPS, r.intent.getComponent().getPackageName());
+        assertTrue(a.isFinishing());
+    }
+
+    @Test
+    public void noJumpPageDoesNotJump() throws Exception {
         allowJump();
         new Prefs(app).setDefaultPkg(MAPS);
-        Activity a = Robolectric.buildActivity(CarActivity.class, new Intent(Launcher.UCAR_ACTION).putExtra(AppListActivity.LIST_ONLY, true),
+        Activity a = Robolectric.buildActivity(CarActivity.class, new Intent(Launcher.UCAR_ACTION).putExtra(AppListActivity.NO_JUMP, true),
                 android.app.ActivityOptions.makeBasic().setLaunchDisplayId(car).toBundle()).setup().get();
         idle(3000);
         assertNull(next(a));
-        assertTrue(loaded(a).getAdapter().getCount() > 0);
+        assertNotNull(tile(a, "打开谷歌地图"));
     }
 
     @Test
@@ -436,10 +485,12 @@ public class JumpTest {
     }
 
     @Test
-    public void tappingInListAlsoLeaves() throws Exception {
+    public void tappingOpenAlsoLeaves() throws Exception {
         allowJump();
+        new Prefs(app).setDefaultPkg(MAPS);
+        new Prefs(app).setAutoJump(false);
         Activity a = onCar().get();
-        click(a, MAPS);
+        tile(a, "打开谷歌地图").performClick();
         assertNotNull(next(a));
         idle(900);
         assertTrue(a.isFinishing());
@@ -458,7 +509,7 @@ public class JumpTest {
         idle(1600);
         assertNull(next(a));
         assertFalse(a.isFinishing());
-        assertTrue(loaded(a).getAdapter().getCount() > 0);
+        assertNotNull(tile(a, "打开谷歌地图"));
     }
 
     @Test
@@ -472,12 +523,12 @@ public class JumpTest {
     }
 
     @Test
-    public void showsListWhenJumpDoesNotHappen() throws Exception {
+    public void showsButtonsWhenJumpDoesNotHappen() throws Exception {
         new Prefs(app).setDefaultPkg(MAPS);
         Activity a = onCar().get();
-        assertNull(grid(a.getWindow().getDecorView()));
+        assertNull(tile(a, "返回主页"));
         idle(5000);
-        assertTrue(loaded(a).getAdapter().getCount() > 0);
+        assertNotNull(tile(a, "打开谷歌地图"));
         next(a);
         assertNull("不应反复跳转", next(a));
     }
@@ -495,12 +546,13 @@ public class JumpTest {
     }
 
     @Test
-    public void listsAppsWhenTargetUninstalled() throws Exception {
+    public void asksForTargetWhenUninstalled() throws Exception {
         new Prefs(app).setDefaultPkg("gone.app");
         Activity a = onCar().get();
         idle(5000);
         assertNull(next(a));
-        assertTrue(loaded(a).getAdapter().getCount() > 0);
+        assertNull(tile(a, "打开"));
+        assertNotNull(tile(a, "返回主页"));
     }
 
     @Test
@@ -512,10 +564,15 @@ public class JumpTest {
 
     @Test
     public void screenshotCar() throws Exception {
-        Activity a = onCar().get();
-        loaded(a);
-        shoot(a, "list");
+        shoot(onCar().get(), "car-empty");
         new Prefs(app).setDefaultPkg(MAPS);
+        allowJump();
+        new Prefs(app).setAutoJump(false);
+        shoot(onCar().get(), "car");
+        RuntimeEnvironment.setQualifiers("+night");
+        shoot(onCar().get(), "car-dark");
+        RuntimeEnvironment.setQualifiers("+notnight");
+        new Prefs(app).setAutoJump(true);
         shoot(onCar().get(), "jump");
     }
 

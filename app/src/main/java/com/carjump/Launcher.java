@@ -3,6 +3,7 @@ package com.carjump;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -62,6 +63,13 @@ final class Launcher {
         } catch (ActivityNotFoundException | SecurityException e) {
             return "打开失败：" + e.getMessage();
         }
+    }
+
+    /** 同一个应用换到手机屏打开，系统会把它的任务整个移过去，车机屏就空出来了。 */
+    static void moveToPhone(Context c, Intent target) {
+        Intent i = new Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        if (i.hasExtra("displayId")) i.putExtra("displayId", Display.DEFAULT_DISPLAY);
+        c.startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
     }
 
     /** 目标应用声明了 CarWith 车机入口时返回对应 Intent，否则 null。 */

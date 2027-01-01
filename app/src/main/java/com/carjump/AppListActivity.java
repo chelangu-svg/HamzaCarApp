@@ -1,9 +1,11 @@
 package com.carjump;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -25,7 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 手机屏显示 {@link PhonePages}；车机屏直接跳转，没设目标或跳不动时显示应用列表。
+ * 手机屏显示 {@link PhonePages}；车机屏直接跳转，没设目标或跳不动时显示两个大按钮。
  * CarWith 在不同车机上可能打开任何一个入口，所以两个入口都带全部逻辑，按所在屏幕决定。
  */
 public abstract class AppListActivity extends Activity {
@@ -37,20 +39,22 @@ public abstract class AppListActivity extends Activity {
     static final int SETTLE_LIMIT_MS = 2000;
     /** 跳转后最多这么久就关掉自己，不挡住目标应用。 */
     static final int LEAVE_MS = 800;
-    /** 短时间内反复被拉起又跳转时停下来显示列表，避免死循环。 */
+    /** 短时间内反复被拉起又跳转时停下来显示按钮页，避免死循环。 */
     private static final int LOOP_WINDOW_MS = 10_000, LOOP_MAX = 3;
-    /** 跳转开关没开时，跳转后这么久还停在本页就换成列表。 */
+    /** 跳转开关没开时，跳转后这么久还停在本页就换成按钮页。 */
     static final int JUMP_TIMEOUT_MS = 4000;
 
-    /** 悬浮按钮打开本页时带上：只显示列表，不跳转。 */
-    static final String LIST_ONLY = "listOnly";
+    /** 悬浮按钮打开本页时带上：只显示按钮页，不跳转。 */
+    static final String NO_JUMP = "noJump";
+    /** 本页下面还压着的目标应用，返回主页时要先移走它。 */
+    static final String BELOW = "below";
 
-    private enum Page { NONE, PHONE, CAR_LIST, JUMPING }
+    private enum Page { NONE, PHONE, CAR, JUMPING }
 
     final Handler main = new Handler(Looper.getMainLooper());
     final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Runnable jump = this::jump;
-    private final Runnable showCarList = () -> show(Page.CAR_LIST);
+    private final Runnable showCar = () -> show(Page.CAR);
     private final Runnable leave = this::leave;
     static final ArrayDeque<Long> recentJumps = new ArrayDeque<>();
     private long shownAt;
@@ -68,7 +72,7 @@ public abstract class AppListActivity extends Activity {
         super.onCreate(state);
         saved = state;
         prefs = new Prefs(this);
-        ui = new Ui(this);
+        ui = new Ui(this, onCar());
         // 背景铺到状态栏和手势条下面。
         Window w = getWindow();
         w.setStatusBarColor(Color.TRANSPARENT);
@@ -77,7 +81,7 @@ public abstract class AppListActivity extends Activity {
         View decor = w.getDecorView();
         decor.setSystemUiVisibility(decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        w.setBackgroundDrawable(new Glass.Backdrop(ui.dark));
+        w.setBackgroundDrawable(onCar() ? new ColorDrawable(ui.dark ? 0xFF0E1A2A : 0xFFE6EEF6) : new Glass.Backdrop(ui.dark));
     }
 
     @Override
@@ -100,23 +104,23 @@ public abstract class AppListActivity extends Activity {
         }
         FloatButton.hide(this);
         JumpLog.add(this, jumped ? "又回到前台" : "在车机上打开");
-        if (!jumped && !getIntent().getBooleanExtra(LIST_ONLY, false) && prefs.autoJump() && targetLabel() != null && !looping()) {
+        if (!jumped && !getIntent().getBooleanExtra(NO_JUMP, false) && prefs.autoJump() && targetLabel() != null && !looping()) {
             show(Page.JUMPING);
             shownAt = SystemClock.uptimeMillis();
             main.postDelayed(jump, SETTLE_MS);
         } else {
-            show(Page.CAR_LIST);
+            show(Page.CAR);
         }
     }
 
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        if (page != Page.JUMPING && page != Page.CAR_LIST) return;
+        if (page != Page.JUMPING && page != Page.CAR) return;
         JumpLog.add(this, "画面变化");
         // 尺寸都是按旧 DPI 算的，重新排一遍。
         Page now = page;
-        ui = new Ui(this);
+        ui = new Ui(this, onCar());
         page = Page.NONE;
         show(now);
         if (now == Page.JUMPING && !jumped && main.hasCallbacks(jump)) {
@@ -130,7 +134,7 @@ public abstract class AppListActivity extends Activity {
     protected void onPause() {
         super.onPause();
         main.removeCallbacks(jump);
-        main.removeCallbacks(showCarList);
+        main.removeCallbacks(showCar);
         // 有别的画面盖上来了，说明跳转已经开始，立刻让开。
         if (main.hasCallbacks(leave)) leave();
     }
@@ -196,8 +200,8 @@ public abstract class AppListActivity extends Activity {
 
     private void jump() {
         recentJumps.add(SystemClock.uptimeMillis());
-        if (!open(prefs.defaultPkg())) show(Page.CAR_LIST);
-        else if (!CarWith.jumpAllowed(this)) main.postDelayed(showCarList, JUMP_TIMEOUT_MS);
+        if (!open(prefs.defaultPkg())) show(Page.CAR);
+        else if (!CarWith.jumpAllowed(this)) main.postDelayed(showCar, JUMP_TIMEOUT_MS);
     }
 
     private boolean open(String pkg) {
@@ -242,7 +246,7 @@ public abstract class AppListActivity extends Activity {
             phone.refresh();
         } else if (p != page) {
             page = p;
-            setContentView(p == Page.JUMPING ? jumpingPage() : carList());
+            setContentView(p == Page.JUMPING ? jumpingPage() : carPage());
         }
     }
 
@@ -251,25 +255,54 @@ public abstract class AppListActivity extends Activity {
         box.setGravity(Gravity.CENTER);
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(targetIcon());
-        box.addView(icon, new LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)));
-        TextView t = ui.text("正在打开 " + targetLabel(), 18, ui.text, false);
-        t.setPadding(0, ui.dp(18), 0, 0);
+        box.addView(icon, new LinearLayout.LayoutParams(ui.dp(112), ui.dp(112)));
+        TextView t = ui.text("正在打开" + targetLabel(), 24, ui.text, true);
+        t.setPadding(0, ui.dp(20), 0, 0);
         box.addView(t, new LinearLayout.LayoutParams(-2, -2));
         return box;
     }
 
-    private View carList() {
+    /** 车机上只有两个大按钮：跳转和返回。其余都在手机上设置。 */
+    private View carPage() {
+        String label = targetLabel();
         LinearLayout root = ui.column();
         insets(root);
-        AppGrid apps = new AppGrid(ui, true, prefs.defaultPkg(), a -> open(a.pkg));
-        LinearLayout bar = ui.row();
-        bar.addView(ui.text(getString(R.string.app_name), 22, ui.text, true));
-        bar.addView(apps.search, ui.size(0, ui.dp(52), 24, 0, 0, 0));
-        ((LinearLayout.LayoutParams) apps.search.getLayoutParams()).weight = 1;
-        root.addView(bar, ui.size(-1, -2, 20, 12, 20, 6));
-        root.addView(apps.grid, new LinearLayout.LayoutParams(-1, 0, 1));
-        load(apps);
+        LinearLayout page = ui.column();
+        root.addView(page, ui.size(-1, -1, 18, 18, 18, 18));
+        Configuration c = getResources().getConfiguration();
+        boolean wide = c.screenWidthDp >= c.screenHeightDp;
+        LinearLayout both = wide ? ui.row() : ui.column();
+        page.addView(both, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        if (label != null) {
+            both.addView(ui.tile(targetIcon(), "打开" + label, true, () -> open(prefs.defaultPkg())), ui.half(wide, 0));
+        }
+        Drawable home = getDrawable(R.drawable.ic_home).mutate();
+        home.setTint(ui.text);
+        both.addView(ui.tile(home, "返回主页", false, this::goHome), ui.half(wide, label == null ? 0 : 20));
+
+        String hint = label == null ? "先在手机上选好要打开的应用" : !CarWith.jumpAllowed(this) ? "先在手机上打开跳转开关" : null;
+        if (hint != null) {
+            TextView t = ui.text(hint, 18, ui.text, false);
+            t.setGravity(Gravity.CENTER);
+            page.addView(t, ui.size(-1, -2, 0, 18, 0, 0));
+        }
         return root;
+    }
+
+    /** 关掉本页就露出 CarWith 主页；目标应用还压在下面时，先把它移回手机屏。 */
+    private void goHome() {
+        main.removeCallbacksAndMessages(null);
+        Intent below = getIntent().getParcelableExtra(BELOW);
+        if (below != null) {
+            try {
+                Launcher.moveToPhone(this, below);
+            } catch (RuntimeException e) {
+                JumpLog.add(this, "返回失败 " + e);
+            }
+        }
+        JumpLog.add(this, "点返回主页");
+        finishAndRemoveTask();
     }
 
     void load(AppGrid apps) {

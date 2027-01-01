@@ -182,7 +182,7 @@ final class PhonePages {
         LinearLayout words = ui.column();
         words.addView(Ui.oneLine(ui.text(label == null ? "还没选应用" : label, 28, ui.text, true)));
         words.addView(ui.text(label == null ? "选一个，在车机上点开就会直接进入"
-                : a.prefs.autoJump() ? "在车机上点开，直接进入" : "已关闭直接跳转，车机上会显示应用列表",
+                : a.prefs.autoJump() ? "在车机上点开，直接进入" : "已关闭直接跳转，车机上会先显示按钮",
                 14, ui.muted, false), ui.size(-2, -2, 0, 4, 0, 0));
         top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         box.addView(top);
@@ -234,7 +234,7 @@ final class PhonePages {
         back.setOnClickListener(v -> back());
         root.addView(back, ui.size(-2, ui.dp(48), 18, 6, 0, 0));
         root.addView(ui.text("选择应用", 30, ui.text, true), ui.size(-2, -2, 22, 0, 0, 14));
-        AppGrid apps = new AppGrid(ui, false, a.prefs.defaultPkg(), app -> {
+        AppGrid apps = new AppGrid(ui, a.prefs.defaultPkg(), app -> {
             a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             a.prefs.setDefaultPkg(app.pkg);
             back();
@@ -252,7 +252,7 @@ final class PhonePages {
         String label = a.targetLabel();
         LinearLayout jump = ui.section(page, "跳转");
         ui.value(jump, "跳转应用", label == null ? "未选择" : label, null, this::pick);
-        ui.toggle(jump, "点开后直接跳转", "关闭后，在车机上点开会先显示应用列表", a.prefs.autoJump(), on -> {
+        ui.toggle(jump, "点开后直接跳转", "关闭后，在车机上点开会先显示“打开”和“返回”两个按钮", a.prefs.autoJump(), on -> {
             a.prefs.setAutoJump(on);
             fill(0); // 首页的说明跟着变
         });
@@ -261,7 +261,7 @@ final class PhonePages {
         }
 
         LinearLayout back = ui.section(page, "车机上的返回按钮");
-        ui.toggle(back, "悬浮返回按钮", "跳转后点它回车机主页，长按换应用，可以拖动", FloatButton.enabled(a, a.prefs), on -> {
+        ui.toggle(back, "悬浮返回按钮", "跳转后点它回车机主页，可以拖动", FloatButton.enabled(a, a.prefs), on -> {
             a.prefs.setFloatButton(on);
             if (on && !FloatButton.allowed(a)) overlayHelp();
         });
